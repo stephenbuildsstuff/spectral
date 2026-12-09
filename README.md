@@ -4,6 +4,8 @@ Spectral is a radio and wireless toolkit for the ClockworkPi uConsole. It runs o
 full-screen app driven by the D-pad, and brings together receiving, decoding, transmitting, Bluetooth and Wi-Fi tools
 that otherwise live in a PortaPack, a Flipper Zero and a dozen desktop programs.
 
+![Spectral's home screen: sixteen tiles, from Listen, Ham radio, Scan all and Radar to Mesh, Wi-Fi, Network and Index, with the SDR, mesh, GPS and Wi-Fi status along the top](docs/images/home.png)
+
 It is a Python page server (`share/radio_hub.py`) on `127.0.0.1:8090` and a single page (`share/index.html`),
 with small helpers for the parts that need root. The page server listens on the kit only. Web Access
 (`bin/digi-phone-web`) serves the same app over HTTPS to a phone or laptop on the adapters you choose, and only while
@@ -34,6 +36,26 @@ fields, TouchTunes, APRS, RTTY, SSTV, POCSAG coaster pagers, selective call, DTM
 voice, a tone and "paint the waterfall". Where a decoder we did not write exists, the tests read our own samples
 back with it (rtl_433, direwolf, multimon-ng, minimodem, pysstv), and on the kit "Check a frame" runs rtl_433 on a
 frame before you send it. The Index says how each one was checked.
+
+## Screenshots
+
+These come from the made-up kit the page tests run against (`test/README.md`): the ships, tags and receiver are
+simulated, and the police systems are public FCC licence records near Denver.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/listen.png" alt="The Listen screen tuned to 162.550 MHz NFM, NOAA weather channel WX7, with the tuning controls on the left and a spectrum and waterfall showing five weather channels"><br>Listen on the NOAA weather channels, with the spectrum and waterfall.</td>
+<td width="50%" valign="top"><img src="docs/images/radar.png" alt="The Radar screen: a sweep with nearby tags on the left, and a Bluetooth tracker's card on the right, marked medium confidence and away from its owner for two minutes, with Ring, Watch, Snooze and Ignore buttons"><br>Radar with a tracker's card open: away from its owner and seen at two places.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/police.png" alt="The Police screen listing P25 trunked sites near Denver by distance, with their tower and channel counts"><br>Police: P25 sites near the GPS fix, from the FCC licence list.</td>
+<td width="50%" valign="top"><img src="docs/images/ships.png" alt="The Ships screen: made-up AIS vessels on an OpenStreetMap map of Monterey Bay, with a list of the ships, their speeds and the age of each report"><br>Ships: AIS on an OpenStreetMap map.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/index.png" alt="The Index open on the Transmit group, with Check a frame selected: it builds the samples and has rtl_433 decode them, and nothing is transmitted"><br>The Index, open on the transmit tools.</td>
+<td width="50%" valign="top"><img src="docs/images/phone.png" alt="Two phone screens over Web Access: the home screen's tiles in two columns, and Radar with the nearest tag 1.3 m away, each with Back, Home and Stop radio buttons along the bottom"><br>Web Access on a phone: the home screen and Radar.</td>
+</tr>
+</table>
 
 ## Hardware
 
