@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+if [ "$1" = configure ]; then
+    # The desktop user, its sudo rules for the helpers, and the user Web Access runs as: the user already set, else
+    # whoever ran sudo, else the first ordinary user. It never fails the install; spectral-setup --user changes it.
+    spectral-setup --configure || true
+fi
+#DEBHELPER#
+exit 0

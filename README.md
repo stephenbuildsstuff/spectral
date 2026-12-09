@@ -57,9 +57,25 @@ simulated, and the police systems are public FCC licence records near Denver.
 </tr>
 </table>
 
+## Install
+
+On a uConsole with the AIO V2 board, running Rex's Debian 13 (Trixie) image:
+
+1. Download `spectral_0.1.0_all.deb` from the [releases page](https://github.com/stephenbuildsstuff/spectral/releases).
+2. Install it with its dependencies: `sudo apt install ./spectral_0.1.0_all.deb`
+3. Run `spectral-setup`. It checks the board and lists what each screen still needs, with the line that adds it.
+4. Open Spectral from the applications menu (it is under Internet or Network), or run `digi-radio open`.
+
+The package sets itself up for the user who installs it (`sudo spectral-setup --user NAME` changes that). The
+board itself is set up by its own package, `hackergadgets-uconsole-aio-board`, which is in Rex's repository and
+which Spectral's package asks for. A few programs are not in Debian and are added by hand: OP25 for the Police
+screen, AIS-catcher, Kismet. `docs/INSTALL.md` has the details, the hand install the first kit used, and how to
+build the package.
+
 ## Hardware
 
-- ClockworkPi uConsole with a Raspberry Pi Compute Module 4, running Kali Linux (the community uConsole image).
+- ClockworkPi uConsole with a Raspberry Pi Compute Module 4. The package is made for Rex's Debian 13 image; the
+  first kit runs the community Kali image, with a hand install. The CM5 has not been tried.
 - HackerGadgets AIO V2 board: RTL-SDR (RTL2832U and R860, about 24 to 1766 MHz), SX1262 LoRa radio, GPS, real-time
   clock. Its power rails are switched by HackerGadgets' `aiov2_ctl`.
 - For transmitting and wider receive: a SoapySDR radio with a transmit channel, such as a HackRF or a LimeSDR. These
@@ -69,12 +85,12 @@ simulated, and the police systems are public FCC licence records near Denver.
 
 ## Status
 
-Spectral has been developed on one kit and is in daily use there. It is not packaged yet: `docs/INSTALL.md` says
-where every file goes and what each screen needs, but there is no installer, and a fresh install has not been
-walked through end to end. The app assumes the desktop user is `kali`.
+Spectral has been developed on one kit and is in daily use there. The Debian package (0.1.0) is new: it has been
+built, installed, upgraded and removed on a clean Debian 13 system, and the app served from it, but it has not yet
+been installed on a uConsole running Rex's image. Reports are welcome.
 
 A few features call helper programs that are not in this repository (`digi-monitor` for monitor mode, `digi-range`,
-`digi-jobvault`, `aiov2_ctl`); those features report the missing program instead of working.
+`digi-jobvault`); those features report the missing program instead of working.
 
 ## Using it lawfully
 

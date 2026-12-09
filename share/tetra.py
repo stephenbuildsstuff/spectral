@@ -65,9 +65,13 @@ decoder reports here is network and control metadata - which timeslot, which fra
 tetra-kit's recorder, the part that reassembles speech into audio files, is deliberately not built.
 """
 import os
+import sys
 import re
 import subprocess
 import tempfile
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 
 class Refused(Exception):
@@ -94,7 +98,7 @@ WORK_SPS = 8                       # samples a symbol the demodulator works at, 
 WORK_RATE = SYM_RATE * WORK_SPS
 MAX_SECS = 180.0
 MAX_BITS = 40 * 10 ** 6            # a bits file this big is already twenty minutes of downlink
-DECODER = '/usr/local/bin/tetra-decoder'
+DECODER = digiconf.helper('tetra-decoder', 'bin')      # built from source, not part of Spectral
 
 # the measured mapping: phase step in units of pi/4 -> the pair of bits
 STEPS = {(0, 0): 1, (0, 1): 3, (1, 0): -1, (1, 1): -3}

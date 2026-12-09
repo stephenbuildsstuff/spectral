@@ -35,12 +35,15 @@ import subprocess
 import sys
 import threading
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flocksig as F  # noqa: E402
 
 MON = os.environ.get('DIGI_FLOCK_MON') or 'wlan0mon'
-MONITOR_TOOL = '/usr/local/sbin/digi-monitor'
+MONITOR_TOOL = digiconf.helper('digi-monitor')       # not part of Spectral
 FAKE = os.environ.get('DIGI_FLOCK_FAKE')                 # tests only: hex frames from a file instead of the radio
 HOP = (1, 6, 11, 1, 6, 11, 149, 157)                     # 2.4 GHz three times as often as 5 GHz
 HOP_ALL = (1, 6, 11, 36, 1, 6, 11, 149, 1, 6, 11, 44, 1, 6, 11, 157)   # Monitor: 5 GHz 36/44 too (common router defaults)

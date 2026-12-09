@@ -1,0 +1,87 @@
+Source: spectral
+Section: hamradio
+Priority: optional
+Maintainer: Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-python, python3
+Standards-Version: 4.7.0
+Homepage: https://github.com/stephenbuildsstuff/spectral
+Vcs-Browser: https://github.com/stephenbuildsstuff/spectral
+Vcs-Git: https://github.com/stephenbuildsstuff/spectral.git
+Rules-Requires-Root: no
+
+Package: spectral
+Architecture: all
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3 (>= 3.11),
+         python3-numpy,
+         sudo,
+         libjs-leaflet,
+         chromium | firefox-esr,
+Recommends: alsa-utils,
+            bluez,
+            curl,
+            direwolf,
+            ethtool,
+            ffmpeg,
+            gnuradio,
+            gpsd,
+            gpsd-clients,
+            gr-osmosdr,
+            hackergadgets-uconsole-aio-board,
+            iputils-ping,
+            iw,
+            libcap2-bin,
+            libhamlib-utils,
+            libnotify-bin,
+            minimodem,
+            multimon-ng,
+            network-manager,
+            nmap,
+            openssl,
+            pipewire-bin,
+            python3-dbus,
+            python3-ephem,
+            python3-meshtastic,
+            python3-segno,
+            python3-soapysdr,
+            raspi-utils,
+            rtl-433,
+            rtl-sdr,
+            satdump,
+            soapysdr-module-rtlsdr,
+            soapysdr-tools,
+            sox,
+            tcpdump,
+            traceroute,
+            usbutils,
+            wlrctl,
+            wtype,
+            xdotool,
+Suggests: aircrack-ng,
+          ais-catcher,
+          fldigi,
+          hackrf,
+          kismet,
+          limesuite,
+          mdk4,
+          meshtasticd,
+          qsstv,
+          readsb,
+          sdrpp | sdrpp-brown,
+          soapysdr-module-hackrf,
+          soapysdr-module-lms7,
+          wifite,
+          wireshark,
+          wsjtx,
+Description: radio and wireless toolkit for the ClockworkPi uConsole
+ Spectral runs on the uConsole's own screen as one full-screen app driven by
+ the D-pad: a receiver with spectrum and waterfall, a band scan, a Bluetooth
+ and Wi-Fi radar that finds trackers, P25 and DMR near the kit, ADS-B, AIS and
+ APRS maps, weather satellites, rtl_433 sensors and remotes, MeshCore and
+ Meshtastic chats, Wi-Fi and network tools, and transmit tools for a
+ transmit-capable SoapySDR radio. Web Access serves it to a phone over HTTPS.
+ .
+ It is made for the HackerGadgets AIO V2 board (RTL-SDR, LoRa, GPS) on a
+ CM4 uConsole running Rex's Debian 13 (Trixie) image; the CM5 is untested.
+ After installing, run spectral-setup to see what each screen still needs.

@@ -1,4 +1,5 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Spectral, 17 Nov 2026: Wi-Fi sensing for the radar (run by the radio app as root through sudo). Help: digi-csi -h
-exec /usr/bin/python3 /usr/local/share/digi-radio/csisense.py "$@"
+case "$0" in /usr/local/*) S=/usr/local/share/digi-radio ;; *) S=/usr/share/digi-radio ;; esac   # beside this copy
+exec /usr/bin/python3 "$S/csisense.py" "$@"

@@ -2,4 +2,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Spectral, 18 Nov 2026: the radar's Flock probe watch - listen only, never transmits (run by the radio app as root
 # through sudo). Help: digi-flock -h
-exec /usr/bin/python3 /usr/local/share/digi-radio/flockwatch.py "$@"
+case "$0" in /usr/local/*) S=/usr/local/share/digi-radio ;; *) S=/usr/share/digi-radio ;; esac   # beside this copy
+exec /usr/bin/python3 "$S/flockwatch.py" "$@"

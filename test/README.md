@@ -50,3 +50,13 @@ Some screens have their own set-up first (`test/flock/setup_flock.sh`, `test/war
 `test/mesh/setup-mesh.sh`, `test/fmtag/setup_tags.sh`, `test/wifiaudit/setup_page.sh`); each test's first lines say
 which. Screenshots go to a `shots/` folder beside the test. "Off the kit" in a test's description means it is meant
 for such a machine, not for the kit itself.
+
+## The Debian package
+
+The package is checked on a throwaway Debian 13 system (a `debootstrap --variant=minbase trixie` chroot is
+enough): build it there with `dpkg-buildpackage -b -uc -us` (with `debhelper` and `dh-python`), run `lintian` on
+it, create an ordinary user, then `sudo apt install ./spectral_<version>_all.deb`. Check that the install wrote
+`/etc/digitalis/spectral.conf`, `/etc/sudoers.d/spectral` (`visudo -cf` passes) and the Web Access drop-in, that
+`spectral-setup` runs, that `digi-radio _serve` as that user serves the page from `/usr/share/digi-radio`, and that
+`apt remove` takes the sudo rules away and `apt purge` the rest. The window toggle on Wayland can be tried under a
+headless labwc (`WLR_BACKENDS=headless labwc`) with `wlrctl`.

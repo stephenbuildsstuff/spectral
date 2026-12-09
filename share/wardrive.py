@@ -68,13 +68,17 @@ import csv
 import io
 import math
 import os
+import sys
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 FORMAT = 'WigleWifi-1.6'
 COLUMNS = ('MAC', 'SSID', 'AuthMode', 'FirstSeen', 'Channel', 'Frequency', 'RSSI',
            'CurrentLatitude', 'CurrentLongitude', 'AltitudeMeters', 'AccuracyMeters',
            'RCOIs', 'MfgrId', 'Type')
-HOME = os.environ.get('DIGI_FILES_HOME') or os.path.expanduser('~kali')
+HOME = os.environ.get('DIGI_FILES_HOME') or digiconf.user_home()
 DIR = os.path.join(HOME, 'Recordings', 'Wardrive')
 STEP_M = 25.0                    # a device gets another row once the kit has moved this far from its last one
 BETTER_DB = 6                    # ...or once it is heard this much more strongly than its best row

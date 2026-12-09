@@ -225,7 +225,8 @@ check('nothing in the code reaches the network', not any(x in code for x in NET)
 # which a line-based scan of the whole file reads as an import. That is the same mistake twice in one check.
 imports = [l for l in code.splitlines() if l.startswith(('import ', 'from '))]
 check('...and it imports nothing that could',
-      all(l.split()[1].split('.')[0] in ('csv', 'io', 'math', 'os', 'time') for l in imports), imports)
+      all(l.split()[1].split('.')[0] in ('csv', 'io', 'math', 'os', 'sys', 'time', 'digiconf') for l in imports), imports)
+# (digiconf: where the install is and whose home the log goes to; it reads one settings file, nothing else)
 check('...and it says so', 'Nothing is uploaded' in src)
 check('it says nothing here transmits', 'NOTHING HERE TRANSMITS' in src)
 check('it credits the published format and names what is ours',

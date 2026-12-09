@@ -47,7 +47,7 @@ import argparse
 import sys
 import time
 
-sys.path.insert(0, '/usr/local/share/digi-radio')
+sys.path.insert(0, '/usr/local/share/digi-radio' if __file__.startswith('/usr/local/') else '/usr/share/digi-radio')
 import fmtag as F                                                        # noqa: E402
 
 NEAR_DBM = -80           # a separated tag weaker than this is not the one in your hand

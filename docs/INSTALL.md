@@ -1,10 +1,60 @@
 # Installing Spectral
 
-There is no installer yet. This page says where each file goes and what each screen needs, as they are on the kit
-Spectral was built on: a ClockworkPi uConsole (CM4) with a HackerGadgets AIO V2 board, running the community Kali
-image, with the desktop user `kali`. Commands are run as root unless they say otherwise.
+## With the package
 
-## Where the files go
+The package is made for a ClockworkPi uConsole (CM4) with the HackerGadgets AIO V2 board, running Rex's Debian 13
+(Trixie) image. The CM5 settings are written but untested.
+
+1. Make sure the board is set up. On Rex's images that is his package for it, which Spectral's package also asks
+   for: `sudo apt install --install-recommends hackergadgets-uconsole-aio-board`. It sets up the LoRa radio, the GPS,
+   the clock, `aiov2_ctl` (the switches for each part), SDR++, readsb and meshtasticd. Elsewhere, follow
+   [HackerGadgets' setup guide](https://hackergadgets.com/pages/hackergadgets-uconsole-rtl-sdr-lora-gps-rtc-usb-hub-all-in-one-extension-board-setup-guide).
+   Spectral never edits `config.txt`.
+2. `sudo apt install ./spectral_0.1.0_all.deb` (from the releases page, or built as below).
+3. `spectral-setup` (no sudo) checks the module, the board, the desktop and each screen, and gives the line that
+   adds whatever is missing.
+
+What the package does:
+
+- Files go under `/usr`: the app in `/usr/share/digi-radio`, its commands in `/usr/bin`, the root helpers in
+  `/usr/sbin`, a menu entry, and the Web Access service (enabled; closed until it is opened in Settings). The phone
+  link and time zone services are installed but off.
+- It is set up for one desktop user: the one already set, else whoever ran `sudo apt`, else the first ordinary user.
+  That writes `/etc/digitalis/spectral.conf` (`DIGI_USER=name`), the sudo rules for the root helpers
+  (`/etc/sudoers.d/spectral`, checked with `visudo` first) and the user Web Access runs as. `sudo spectral-setup
+  --user NAME` changes it. Removing the package takes the sudo rules away; purging also removes the settings file
+  and the Police list.
+- It installs the Debian packages the screens use (`Recommends`), except the Wi-Fi audit tools and Wireshark,
+  which are listed as suggestions: install them yourself if you want them (`spectral-setup` gives the line).
+- On a Wayland desktop (labwc, the default on Rex's images) the window is raised and hidden with `wlrctl`, and
+  Kit → Screen uses `wtype`; on X11 (Xfce on Kali) with `xdotool`.
+
+Things to add by hand:
+
+| For | What | How |
+|---|---|---|
+| Police | the site list | `sudo spectral-setup --police-list`: downloads the FCC's licence file (about 430 MB) and builds the list for every state, or `--police-list CO,NM` for some. It needs about 2.2 GB free in `/var/tmp` while it builds. |
+| Police | OP25 | built from source into `/opt/digitalis/op25` (boatbod/op25) |
+| Ships | AIS-catcher | its own `.deb` files: github.com/jvde-github/AIS-catcher/releases |
+| Wi-Fi | Kismet | not in Debian 13: kismetwireless.net/packages |
+| Wi-Fi | monitor mode | a `digi-monitor` helper, not included; without it the monitor-mode tools say so |
+| Mesh | meshtasticd | the board package, or Meshtastic's repository (meshtastic.org/docs/meshtasticd/installation/debian) |
+| Mesh | MeshCore | the meshcore-uconsole client in a venv at `/opt/digitalis/meshcore/venv` |
+| Network | full scans | nmap needs raw-socket rights, as Kali gives it: `sudo spectral-setup --nmap` (an nmap upgrade removes them) |
+| Satellites | recording | SatDump is installed, but recording stays off until it has been checked on the kit (a file `sat-record` in `/usr/share/digi-radio`) |
+
+**Building the package.** On Debian 13 with `debhelper` and `dh-python`, in a checkout: `dpkg-buildpackage -b
+-uc -us`. The package is `../spectral_<version>_all.deb`.
+
+## By hand (the first kit's layout)
+
+This is how the kit Spectral was built on is installed: a ClockworkPi uConsole (CM4) with a HackerGadgets AIO V2
+board, running the community Kali image, with the desktop user `kali`. Everything goes under `/usr/local`; the app
+tells the two layouts apart by where its files are. Commands are run as root unless they say otherwise. With a
+desktop user other than `kali`, put `DIGI_USER=name` in `/etc/digitalis/spectral.conf` and use that name in the
+sudo rules and the Web Access service below.
+
+### Where the files go
 
 | In this repository | On the kit |
 |---|---|
@@ -13,7 +63,7 @@ image, with the desktop user `kali`. Commands are run as root unless they say ot
 | `share/dv/` | `/usr/local/share/digi-radio/dv/` |
 | `share/apps/*.desktop` | `/usr/local/share/digitalis-wireless/applications/` (Listen → Apps) |
 | `bin/digi-radio`, `bin/digi-acars`, `bin/digi-vdl2`, `bin/digi-sonde`, `bin/digi-netscan`, `bin/digi-tagbench`, `bin/digi-tagprobe`, `bin/digi-phone-charge` | `/usr/local/bin/` |
-| `bin/digi-presence-listen`, `bin/digi-csi`, `bin/digi-flock`, `bin/digi-sniff`, `bin/digi-wifi-audit`, `bin/digi-phone-web`, `bin/digi-phone-link`, `share/kit/digi-mesh`, `tz/digi-tz-gps` | `/usr/local/sbin/` |
+| `bin/digi-presence-listen`, `bin/digi-csi`, `bin/digi-flock`, `bin/digi-sniff`, `bin/digi-wifi-audit`, `bin/digi-phone-web`, `bin/digi-phone-link`, `share/kit/digi-mesh`, `tz/digi-tz-gps`, `bin/spectral-setup` | `/usr/local/sbin/` |
 | `share/kit/digi-mesh-window` | `/usr/local/bin/` (the desktop's Mesh icon) |
 | `share/kit/90-digitalis-mesh-job` | `/etc/NetworkManager/dispatcher.d/` |
 | `etc/digi-phone-web.service`, `etc/digi-phone-link.service`, `tz/digi-tz-gps.service` | `/etc/systemd/system/` |
@@ -28,13 +78,13 @@ install -m 644 share/phone/* /usr/local/share/digi-radio/phone/
 install -m 644 share/dv/*.py /usr/local/share/digi-radio/dv/
 install -m 755 bin/digi-radio bin/digi-acars bin/digi-vdl2 bin/digi-sonde bin/digi-netscan /usr/local/bin/
 install -m 755 bin/digi-presence-listen bin/digi-csi bin/digi-flock bin/digi-sniff bin/digi-wifi-audit /usr/local/sbin/
-install -m 755 bin/digi-phone-web bin/digi-phone-link share/kit/digi-mesh /usr/local/sbin/
+install -m 755 bin/digi-phone-web bin/digi-phone-link share/kit/digi-mesh bin/spectral-setup /usr/local/sbin/
 ```
 
 The names (`digi-*`, `DIGI_*` settings, `/etc/digitalis`, `/var/log/digitalis`, `/var/lib/digitalis-phone`) are
 kept from the kit's first installation so that an installed kit keeps working.
 
-## Root helpers
+### Root helpers
 
 The app runs these with `sudo -n`, so the desktop user needs them without a password. In `/etc/sudoers.d/spectral`
 (edit with `visudo -f`):
@@ -48,7 +98,7 @@ kali ALL=(root) NOPASSWD: /usr/local/sbin/digi-presence-listen, /usr/local/sbin/
 `SECURITY.md` explains what that gives the desktop user. Monitor mode is switched by a `digi-monitor` helper that is
 not in this repository; without it the Wi-Fi screen's monitor-mode tools say so.
 
-## Services
+### Services
 
 ```
 systemctl daemon-reload
@@ -60,12 +110,12 @@ systemctl enable --now digi-tz-gps         # optional: the time zone follows the
 `digi-tz-gps.service` expects a Python with `tzfpy` at `/opt/digitalis/tz/venv` (`python3 -m venv` there, then
 `pip install tzfpy`).
 
-## Starting it
+### Starting it
 
 `digi-radio open` starts the page server if it is not running and shows the app in a Chromium window of its own;
 run again, it hides it. On the kit it is bound to the Select key. `digi-radio --help` lists the rest.
 
-## What each screen needs
+### What each screen needs
 
 The app checks for what it uses and says when something is missing. The common base is Python 3 with numpy,
 Chromium, xdotool, NetworkManager, BlueZ, PipeWire and `libjs-leaflet` (the maps).

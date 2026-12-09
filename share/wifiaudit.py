@@ -13,14 +13,18 @@ real targets without the shop's signed go-ahead - that is a rule on the AI (proc
 """
 import json
 import os
+import sys
 import re
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 # the paths the kit uses; tests override them with env so nothing has to be written under /etc or /run
 # The log lives in a ROOT-OWNED folder. It used to be under the kit user's home, and this runs as root: the user
 # could point the log's name at any file and root would append to it (review, 9 Dec 2026). See log().
 AUDIT = os.environ.get('DIGI_WA_AUDIT') or '/var/log/digitalis/wifi-audit.log'
-OUTDIRS = ('/home/kali/job/sniff', '/run/digi-wifi-audit')       # the two places the page server ever asks for
+OUTDIRS = (os.path.join(digiconf.user_home(), 'job', 'sniff'), '/run/digi-wifi-audit')       # the two places the page server ever asks for
 
 
 def outdir_ok(d):

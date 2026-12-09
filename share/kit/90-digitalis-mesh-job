@@ -3,12 +3,14 @@
 # Spectral: MeshCore stays off during customer jobs (its adverts are public). When a job-... network comes up, the
 # radio app's MeshCore engine lets go of the radio (it keeps the history) and the old MeshCore window is stopped.
 [ "$2" = "up" ] || exit 0
+U=$(sed -n 's/^DIGI_USER=//p' /etc/digitalis/spectral.conf 2>/dev/null | tr -d "\"' " | tail -n1)   # the desktop user
+[ -n "$U" ] || { id kali >/dev/null 2>&1 && U=kali; } || U=$(getent passwd 1000 | cut -d: -f1)
 case "${CONNECTION_ID:-}" in
-  job-*) if pkill -USR1 -u kali -f 'bin/python[0-9.]* /usr/local/share/digi-radio/meshd[.]py meshcore' 2>/dev/null; then
+  job-*) if pkill -USR1 -u "$U" -f 'bin/python[0-9.]* /usr(/local)?/share/digi-radio/meshd[.]py meshcore' 2>/dev/null; then
            logger -t digi-mesh "MeshCore engine let go of the radio: customer job network $CONNECTION_ID came up"
          fi
-         if pgrep -u kali -f meshcore_console >/dev/null; then
-           pkill -TERM -u kali -f meshcore_console
+         if pgrep -u "$U" -f meshcore_console >/dev/null; then
+           pkill -TERM -u "$U" -f meshcore_console
            logger -t digi-mesh "MeshCore stopped: customer job network $CONNECTION_ID came up"
          fi ;;
 esac

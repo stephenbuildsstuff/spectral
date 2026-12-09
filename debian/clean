@@ -1,0 +1,3 @@
+debian/spectral.digi-phone-web.service
+debian/spectral.digi-phone-link.service
+debian/spectral.digi-tz-gps.service

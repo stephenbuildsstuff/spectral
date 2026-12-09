@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Spectral
+GenericName=Radio and wireless toolkit
+Comment=Receive, decode, transmit, Bluetooth and Wi-Fi in one D-pad app
+Exec=digi-radio open
+Icon=spectral
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=radio;sdr;rtl-sdr;receiver;bluetooth;wifi;meshtastic;meshcore;adsb;ais;aprs;
+StartupNotify=false

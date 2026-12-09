@@ -1,0 +1,44 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Spectral's package. Everything goes under /usr; the commands and modules tell this layout from the hand install's
+# /usr/local one by where they are, so the same files serve both.
+D := debian/spectral
+
+%:
+	dh $@ --with python3
+
+override_dh_auto_build:
+	@echo "nothing to build: Python, shell and one page"
+
+override_dh_auto_test:
+	@echo "the tests need radio programs and a made-up kit: python3 test/run_unit.py (see test/README.md)"
+
+override_dh_auto_install:
+	install -d $(D)/usr/share/digi-radio/phone $(D)/usr/share/digi-radio/dv $(D)/usr/share/digi-radio/fcc \
+	    $(D)/usr/bin $(D)/usr/sbin $(D)/usr/share/digitalis-wireless/applications \
+	    $(D)/usr/share/applications $(D)/usr/share/icons/hicolor/scalable/apps $(D)/var/lib/spectral
+	install -m 644 share/*.py share/index.html share/*.json share/*.gz share/*.svg share/direwolf-rx.conf \
+	    $(D)/usr/share/digi-radio/
+	install -m 644 share/phone/* $(D)/usr/share/digi-radio/phone/
+	install -m 644 share/dv/*.py $(D)/usr/share/digi-radio/dv/
+	install -m 644 fcc/build_psdb.py $(D)/usr/share/digi-radio/fcc/
+	install -m 755 bin/digi-radio bin/digi-acars bin/digi-vdl2 bin/digi-sonde bin/digi-netscan bin/digi-tagbench \
+	    bin/digi-tagprobe bin/digi-phone-charge share/kit/digi-mesh-window $(D)/usr/bin/
+	install -m 755 bin/digi-presence-listen bin/digi-csi bin/digi-flock bin/digi-sniff bin/digi-wifi-audit \
+	    bin/digi-phone-web bin/digi-phone-link share/kit/digi-mesh tz/digi-tz-gps bin/spectral-setup $(D)/usr/sbin/
+	install -m 644 share/apps/*.desktop $(D)/usr/share/digitalis-wireless/applications/
+	install -m 644 packaging/spectral.desktop $(D)/usr/share/applications/
+	install -m 644 share/digitalis-radio.svg $(D)/usr/share/icons/hicolor/scalable/apps/spectral.svg
+	for u in digi-phone-web digi-phone-link; do \
+	    sed 's#/usr/local/sbin/#/usr/sbin/#' etc/$$u.service > debian/spectral.$$u.service; done
+	sed 's#/usr/local/sbin/#/usr/sbin/#' tz/digi-tz-gps.service > debian/spectral.digi-tz-gps.service
+	# the time zone helper runs from its own venv (with tzfpy; its service names it): plain python3 on the #! line
+	sed -i '1s|^#!.*|#!/usr/bin/python3|' $(D)/usr/sbin/digi-tz-gps
+
+override_dh_python3:
+	dh_python3 /usr/share/digi-radio
+
+override_dh_installsystemd:
+	dh_installsystemd --name=digi-phone-web
+	dh_installsystemd --name=digi-phone-link --no-enable --no-start
+	dh_installsystemd --name=digi-tz-gps --no-enable --no-start

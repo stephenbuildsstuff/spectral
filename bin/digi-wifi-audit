@@ -5,8 +5,9 @@
 # operator picks the target off the Wi-Fi scan on the kit. The runner keeps a time cap and an on-kit audit log.
 # Paths are pinned here. The log is in a root-owned folder on purpose: this runs as root, and a log under the kit
 # user's home could be pointed at any file by that user (review, 9 Dec 2026). The log from before that date, if
-# there is one, is still at /home/kali/.local/state/digi-radio/wifi-audit.log.
+# there is one, is still in the desktop user's ~/.local/state/digi-radio/wifi-audit.log.
 export DIGI_WA_AUDIT=/var/log/digitalis/wifi-audit.log
 export DIGI_WA_RUN=/run/digi-wifi-audit
 export DIGI_WA_MON=wlan0mon
-exec /usr/bin/python3 /usr/local/share/digi-radio/wifiaudit.py "$@"
+case "$0" in /usr/local/*) S=/usr/local/share/digi-radio ;; *) S=/usr/share/digi-radio ;; esac   # beside this copy
+exec /usr/bin/python3 "$S/wifiaudit.py" "$@"

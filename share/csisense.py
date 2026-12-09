@@ -31,6 +31,9 @@ import statistics
 import subprocess
 import sys
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 CSI_DIR = os.environ.get('DIGI_CSI_DIR') or '/opt/digitalis/csi'
 RUN = os.environ.get('DIGI_CSI_RUN') or '/run/digi-csi'
@@ -40,7 +43,7 @@ DT = os.environ.get('DIGI_CSI_DT') or '/proc/device-tree'
 LOG = os.environ.get('DIGI_CSI_LOG') or '/var/log/digitalis/csi-sense.log'
 REPORTS = os.environ.get('DIGI_CSI_REPORT_IFACE') or 'wlan0'      # tests: a veth with made-up reports
 TEST = os.environ.get('DIGI_CSI_TEST') == '1'                       # tests: no netlink, no driver check
-TOOL = os.environ.get('DIGI_CSI_TOOL') or '/usr/local/sbin/digi-csi'
+TOOL = os.environ.get('DIGI_CSI_TOOL') or digiconf.sbin('digi-csi')
 NEXMON_KO = '/lib/modules/%s/updates/digitalis-nexmon/brcmfmac.ko' % os.uname().release
 sys.path.insert(0, CSI_DIR)
 import csi  # noqa: E402

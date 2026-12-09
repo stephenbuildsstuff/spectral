@@ -48,10 +48,17 @@ if this kit has them saved, and Bluetooth devices are counted, never named. The 
 """
 import csv, json, os, pwd, re, socket, subprocess, sys, threading, time
 
-USER = 'kali'
+PREFIX = '/usr' if os.path.dirname(os.path.realpath(__file__)) == '/usr/bin' else '/usr/local'   # the package, or a hand install
+SHARE = PREFIX + '/share/digi-radio'             # index.html, direwolf-rx.conf and the page server's modules
+try:
+    sys.path.insert(0, SHARE)
+    import digiconf                               # noqa: E402
+    USER = digiconf.desktop_user()                # the desktop user (spectral.conf; kali on the first kit)
+except ImportError:
+    USER = 'kali'
+AIOV2_CTL = __import__('shutil').which('aiov2_ctl') or '/usr/local/bin/aiov2_ctl'   # HackerGadgets' board control
 PORT = 8090
 URL = 'http://127.0.0.1:%d/' % PORT
-SHARE = '/usr/local/share/digi-radio'            # index.html and direwolf-rx.conf
 LEAFLET = '/usr/share/javascript/leaflet'        # Debian package libjs-leaflet
 MODES = {'nfm': 0, 'wfm': 1, 'am': 2, 'dsb': 3, 'usb': 4, 'cw': 5, 'lsb': 6, 'raw': 7}
 SDR_PROGRAMS = ('rtl_fm', 'rtl_433', 'rtl_power', 'rtl_tcp', 'readsb', 'direwolf', 'AIS-catcher', 'satdump')
@@ -112,13 +119,28 @@ MURS = {1: 151.820, 2: 151.880, 3: 151.940, 4: 154.570, 5: 154.600}
 
 
 def as_user():
-    """The desktop user's account and environment: display, sound and session bus."""
+    """The desktop user's account and environment: display, sound and session bus. On a Wayland desktop (labwc on
+    Rex's Debian images) also its socket; as the user, the session's own values, as root the usual ones."""
     pw = pwd.getpwnam(USER)
     rt = '/run/user/%d' % pw.pw_uid
-    env = {'HOME': pw.pw_dir, 'USER': USER, 'LOGNAME': USER, 'DISPLAY': ':0', 'XDG_RUNTIME_DIR': rt,
-           'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/bus' % rt, 'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
-           'DIGI_RADIO_ROOT_DONE': '1'}
+    mine = os.geteuid() == pw.pw_uid
+    env = {'HOME': pw.pw_dir, 'USER': USER, 'LOGNAME': USER, 'DISPLAY': mine and os.environ.get('DISPLAY') or ':0',
+           'XDG_RUNTIME_DIR': rt, 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/bus' % rt,
+           'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'DIGI_RADIO_ROOT_DONE': '1'}
+    try:
+        sockets = sorted(n for n in os.listdir(rt) if re.fullmatch(r'wayland-\d+', n))
+    except OSError:
+        sockets = []
+    way = mine and os.environ.get('WAYLAND_DISPLAY') or (sockets[0] if sockets else '')
+    if way:
+        env['WAYLAND_DISPLAY'] = way
     return pw, env
+
+
+def wayland(env):
+    """A Wayland desktop, where windows are found, raised and hidden with wlrctl (xdotool works only on X11)."""
+    way = env.get('WAYLAND_DISPLAY') or ''
+    return bool(way) and os.path.exists(os.path.join(env.get('XDG_RUNTIME_DIR') or '', way)) and have('wlrctl')
 
 
 def run(*cmd, **kw):
@@ -263,16 +285,16 @@ def sdr_streams():
 
 def sdr_cycle():
     run('pkill', '-KILL', '-x', 'rtl_power')
-    run('/usr/local/bin/aiov2_ctl', 'SDR', 'off')
+    run(AIOV2_CTL, 'SDR', 'off')
     time.sleep(3)
-    run('/usr/local/bin/aiov2_ctl', 'SDR', 'on')
+    run(AIOV2_CTL, 'SDR', 'on')
     time.sleep(4)
 
 
 def sdr_power_on():
     out = run('pinctrl', 'get', '7').stdout
     if ' hi' not in out:
-        run('/usr/local/bin/aiov2_ctl', 'SDR', 'on')
+        run(AIOV2_CTL, 'SDR', 'on')
         time.sleep(3)
     if run('lsusb').stdout.count('0bda:2838') == 0:
         return False
@@ -643,7 +665,7 @@ def start_tool(env, tool, arg):
         detail = '161.975 / 162.025 MHz'
     elif tool == 'sat':
         exe = __import__('shutil').which('satdump', path=env.get('PATH') or os.environ.get('PATH'))
-        if not exe or not os.path.exists('/usr/local/share/digi-radio/sat-record'):
+        if not exe or not os.path.exists(os.path.join(SHARE, 'sat-record')):
             say('SatDump on this kit cannot decode weather pictures yet (pass times only). Recording is off.', popup=True)
             return False
         try:
@@ -741,15 +763,21 @@ def ensure_server(env):
 
 def show_window(env):
     """Bring the radio window forward, or open it as an app window (no tabs or address bar)."""
-    wins = run('xdotool', 'search', '--name', '^Spectral', env=env).stdout.split() if have('xdotool') else []
-    if wins:
-        run('xdotool', 'windowactivate', wins[-1], env=env)
-        return 'raised'
+    if wayland(env):
+        if run('wlrctl', 'toplevel', 'find', 'title:Spectral', env=env).returncode == 0:
+            run('wlrctl', 'toplevel', 'focus', 'title:Spectral', env=env)      # brings it back if it was minimized
+            return 'raised'
+    else:
+        wins = run('xdotool', 'search', '--name', '^Spectral', env=env).stdout.split() if have('xdotool') else []
+        if wins:
+            run('xdotool', 'windowactivate', wins[-1], env=env)
+            return 'raised'
     log = os.path.join(rtdir(), 'browser.log')
     if have('chromium'):
         cmd = ['chromium', '--app=' + URL, '--user-data-dir=' + os.path.join(env['HOME'], BROWSER_DIR),
                '--class=DigiRadio', '--no-first-run', '--no-default-browser-check', '--password-store=basic',
-               '--disable-background-networking', '--start-fullscreen']     # F11 or Kit > Screen: back to a window
+               '--disable-background-networking', '--start-fullscreen',     # F11 or Kit > Screen: back to a window
+               '--ozone-platform-hint=auto']                                   # Wayland when the desktop is, else X11
     else:
         cmd = ['firefox', '--new-window', URL]
     spawn(cmd, log, env)
@@ -1310,7 +1338,7 @@ def main():
         if sys.argv[1] not in ('status', 'open'):
             stop_sdr_users(True)                  # root can stop the readsb service; the rest runs as the user
         pw, env = as_user()
-        return subprocess.call(['sudo', '-u', USER, '--preserve-env=HOME,USER,LOGNAME,DISPLAY,XDG_RUNTIME_DIR,'
+        return subprocess.call(['sudo', '-u', USER, '--preserve-env=HOME,USER,LOGNAME,DISPLAY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,'
                                 'DBUS_SESSION_BUS_ADDRESS,PATH,DIGI_RADIO_ROOT_DONE', sys.executable,
                                 os.path.abspath(__file__)] + sys.argv[1:], env=env)
     pw, env = as_user()
@@ -1348,12 +1376,18 @@ def main():
                 pass
             print('radio window %s on %s (%s)' % (show_window(env), screen, URL))
             return 0
-        front = run('xdotool', 'getactivewindow', 'getwindowname', env=env).stdout.strip() if have('xdotool') else ''
-        if front.startswith('Spectral'):
-            for w in run('xdotool', 'search', '--name', '^Spectral', env=env).stdout.split():
-                run('xdotool', 'windowminimize', w, env=env)
-            print('radio window hidden')
-            return 0
+        if wayland(env):
+            if run('wlrctl', 'toplevel', 'find', 'title:Spectral', 'state:active', env=env).returncode == 0:
+                run('wlrctl', 'toplevel', 'minimize', 'title:Spectral', env=env)
+                print('radio window hidden')
+                return 0
+        else:
+            front = run('xdotool', 'getactivewindow', 'getwindowname', env=env).stdout.strip() if have('xdotool') else ''
+            if front.startswith('Spectral'):
+                for w in run('xdotool', 'search', '--name', '^Spectral', env=env).stdout.split():
+                    run('xdotool', 'windowminimize', w, env=env)
+                print('radio window hidden')
+                return 0
         print('radio window %s (%s)' % (show_window(env), URL))
         return 0
     if cmd == 'quiet':

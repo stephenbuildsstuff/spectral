@@ -35,6 +35,7 @@ import queue
 import re
 import secrets
 import shlex
+import shutil
 import socket
 import statistics
 import subprocess
@@ -45,6 +46,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 try:                                     # the Network screen's scanner, its profiles and the draft report
     import netscan
@@ -184,16 +189,31 @@ try:                                     # the Wi-Fi audit (transmit) runner: un
 except Exception:
     wifiaudit = None
 
-APPDIR = '/usr/local/share/digitalis-wireless/applications'   # launchers of the tools outside this app
-PRESENCE = '/usr/local/sbin/digi-presence-listen'
+APPDIR = digiconf.PREFIX + '/share/digitalis-wireless/applications'   # launchers of the tools outside this app
+PRESENCE = digiconf.sbin('digi-presence-listen')
 PHONE_PAIR = os.path.join(os.environ.get('DIGI_PHONE_RUN', '/run/digitalis-phone'), 'pair.json')   # digi-phone-web's code
 PHONE_REMOTE = os.path.join(os.environ.get('DIGI_PHONE_RUN', '/run/digitalis-phone'), 'remote.json')  # the Web Access window
 PHONE_SERVING = os.path.join(os.environ.get('DIGI_PHONE_RUN', '/run/digitalis-phone'), 'serving.json')  # where it answers (job 367)
 PHONE_ADAPTERS = os.path.join(os.environ.get('DIGI_PHONE_STATE', '/var/lib/digitalis-phone'), 'adapters.json')  # the two chosen adapters (digi-phone-web reads it)
 PHONE_REMOTE_SECS = (0, 900, 3600, 14400, 28800)   # the durations the button offers: off, 15 min, 1 h, 4 h, 8 h
-CSI_TOOL = '/usr/local/sbin/digi-csi'                  # Wi-Fi sensing for the radar (csisense.py)
-FLOCK_TOOL = '/usr/local/sbin/digi-flock'              # the radar's Flock probe watch (flockwatch.py), listen only
+CSI_TOOL = digiconf.sbin('digi-csi')                # Wi-Fi sensing for the radar (csisense.py)
+FLOCK_TOOL = digiconf.sbin('digi-flock')            # the radar's Flock probe watch (flockwatch.py), listen only
 MESHCORE_APP = ['/opt/digitalis/meshcore/venv/bin/python', '-m', 'meshcore_console.main']
+AIOV2_CTL = shutil.which('aiov2_ctl') or '/usr/local/bin/aiov2_ctl'   # HackerGadgets' board control (its own install)
+
+
+def on_wayland():
+    """A Wayland desktop (labwc on Rex's Debian images): the radio window is moved with wlrctl and sent keys with
+    wtype, since xdotool reaches only X11 windows."""
+    way = os.environ.get('WAYLAND_DISPLAY') or ''
+    return bool(way) and os.path.exists(os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '', way)) and bool(shutil.which('wlrctl'))
+
+
+def terminal(*cmd):
+    """A terminal window running cmd: Kali's qterminal, else the desktop's own (x-terminal-emulator on Debian)."""
+    term = next((t for t in ('qterminal', 'x-terminal-emulator', 'lxterminal', 'xfce4-terminal', 'xterm') if shutil.which(t)),
+                'x-terminal-emulator')
+    return [term, '-e'] + list(cmd)
 # Map tiles (Aircraft/Ships/APRS): the kit fetches them with a proper User-Agent, caches them on disk and serves
 # /tiles/{z}/{x}/{y}.png itself. A browser cannot set a User-Agent, so loading tiles straight from OpenStreetMap
 # tripped its usage-policy block ("403 Access blocked"); going through the kit identifies the app and caches. The
@@ -228,11 +248,11 @@ FAV_OPS = {'add', 'rename', 'delete', 'move', 'move_to', 'set', 'group_new', 'gr
 MAX_CALLS = 40
 MAX_GROUPS = 60                              # talkgroups kept in the clear-or-encrypted tally (P25 and DMR)
 AMB_NOTE = {}                            # AM channel labels (none: nothing tied to one place; the scan finds stations)
-RANGE_TOOL = '/usr/local/sbin/digi-range'
-VAULT_TOOL = '/usr/local/sbin/digi-jobvault'
-SNIFF_TOOL = '/usr/local/sbin/digi-sniff'
-MONITOR_TOOL = '/usr/local/sbin/digi-monitor'
-WA_TOOL = '/usr/local/sbin/digi-wifi-audit'       # the Wi-Fi audit (transmit) runner: a time cap and a log, no scope gate
+RANGE_TOOL = digiconf.helper('digi-range')             # not part of Spectral
+VAULT_TOOL = digiconf.helper('digi-jobvault')          # not part of Spectral
+SNIFF_TOOL = digiconf.sbin('digi-sniff')
+MONITOR_TOOL = digiconf.helper('digi-monitor')         # not part of Spectral
+WA_TOOL = digiconf.sbin('digi-wifi-audit')     # the Wi-Fi audit (transmit) runner: a time cap and a log, no scope gate
 
 
 class WifiAudit:
@@ -350,7 +370,9 @@ def launchers():
 
 # ---------------------------------------------------------------- the mesh engines (the Mesh page)
 MESHD_PY = {'mc': os.environ.get('DIGI_MESH_PY_MC') or '/opt/digitalis/meshcore/venv/bin/python',
-            'mt': os.environ.get('DIGI_MESH_PY_MT') or '/opt/digitalis/meshtastic-cli/bin/python3'}
+            'mt': os.environ.get('DIGI_MESH_PY_MT') or next((p for p in ('/opt/digitalis/meshtastic-cli/bin/python3',)
+                                                              if os.path.exists(p)), '/usr/bin/python3')}
+# (Meshtastic: the kit's own venv, else the system Python with Debian's python3-meshtastic)
 MESH_WHICH = {'mc': 'meshcore', 'mt': 'meshtastic'}
 # what the page may ask an engine to do, and the fields it may pass (the engines check the values)
 MESH_OPS = {
@@ -463,7 +485,7 @@ class SatHub:
         self.rt, self.radio, self.idle, self.pos = rt, radio_fn, idle_fn, pos_fn
         self.lock = threading.Lock()
         self.cfg = {'auto': False, 'min_el': 25}
-        self.can_record = os.path.exists('/usr/local/share/digi-radio/sat-record')   # a working SatDump decoder is in place
+        self.can_record = os.path.exists(os.path.join(digiconf.SHARE, 'sat-record'))   # a working SatDump decoder is in place
         try:
             j = json.load(open(SAT_CFG))
             self.cfg['auto'] = bool(j.get('auto'))
@@ -2458,7 +2480,7 @@ class Sniff:
             self.memo.pop('saved', None)
         def newest():
             best = (0.0, None)
-            for d in ('/home/kali/job/sniff', os.path.join(SNIFF_RUN, 'saved')):
+            for d in (os.path.join(digiconf.user_home(), 'job', 'sniff'), os.path.join(SNIFF_RUN, 'saved')):
                 for f in glob.glob(os.path.join(d, '*.cap')) + glob.glob(os.path.join(d, '*.pcap')):
                     try:
                         st = os.stat(f)
@@ -3239,7 +3261,7 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
         return names
 
     def ham_chirp_scan():
-        home = getattr(digifiles, 'HOME', os.path.expanduser('~kali')) if digifiles else os.path.expanduser('~kali')
+        home = getattr(digifiles, 'HOME', digiconf.user_home()) if digifiles else digiconf.user_home()
         seen, out = set(), []
         for d in HAM_FILE_DIRS:
             try:
@@ -3263,7 +3285,7 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
         nm = os.path.basename(str(name or ''))
         if not nm.lower().endswith('.csv'):
             return -1
-        home = getattr(digifiles, 'HOME', os.path.expanduser('~kali')) if digifiles else os.path.expanduser('~kali')
+        home = getattr(digifiles, 'HOME', digiconf.user_home()) if digifiles else digiconf.user_home()
         cand = [os.path.join(home, d, nm) for d in HAM_FILE_DIRS]
         path = next((p for p in cand if os.path.isfile(p)), None)
         if path is None:
@@ -4708,13 +4730,13 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             if not item:
                 return False, 'unknown tool'
             cmd = re.sub(r'%[fFuUdDnNickvm]', '', item['exec']).strip()
-            spawn(['qterminal', '-e', cmd] if item['terminal'] else shlex.split(cmd), env)
+            spawn(terminal('sh', '-c', cmd) if item['terminal'] else shlex.split(cmd), env)
             return True, 'opening %s' % item['name']
         if what == 'mesh' and a.get('to') in ('meshcore', 'meshtastic', 'off'):
             to = a['to']
 
             def switch():
-                r = run(['sudo', '-n', '/usr/local/sbin/digi-mesh', to], 40)
+                r = run(['sudo', '-n', digiconf.sbin('digi-mesh'), to], 40)
                 if r is None or r.returncode != 0:
                     return ((r.stderr or r.stdout).strip()[-160:] if r else 'digi-mesh did not run') or 'refused'
                 if to == 'meshcore':
@@ -4741,12 +4763,12 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             verb = 'start' if a['on'] else 'stop'
 
             def mon():
-                r = run(['sudo', '-n', '/usr/local/sbin/digi-monitor', verb], 60)
+                r = run(['sudo', '-n', MONITOR_TOOL, verb], 60)
                 return 'done' if r is not None and r.returncode == 0 else (r.stderr.strip()[-160:] if r else 'did not run')
             background(mon, 'monitor mode ' + ('on' if a['on'] else 'off'))
             return True, 'switching Wi-Fi monitor mode ' + ('on' if a['on'] else 'off')
         if what == 'rail' and a.get('name') in RAILS and isinstance(a.get('on'), bool):
-            r = run(['/usr/local/bin/aiov2_ctl', a['name'], 'on' if a['on'] else 'off'], 15)
+            r = run([AIOV2_CTL, a['name'], 'on' if a['on'] else 'off'], 15)
             if r is not None and r.returncode == 0:
                 return True, '%s %s' % (a['name'], 'on' if a['on'] else 'off')
             return False, 'could not switch %s: %s' % (a['name'], (r.stderr or r.stdout).strip()[-100:] if r else 'no aiov2_ctl')
@@ -4795,12 +4817,22 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                 return True, 'Web Access adapters set'
             except OSError as e:
                 return False, 'could not set Web Access adapters: %s' % str(e)[-80:]
+        if what == 'screen' and on_wayland():     # the same on Wayland: raise the window, then F11 with wtype
+            if not shutil.which('wtype'):
+                return False, 'switching the screen mode needs wtype (sudo apt install wtype), or press F11'
+            r = run(['wlrctl', 'toplevel', 'focus', 'title:Spectral'], 6)
+            time.sleep(0.6)                       # the key is lost if it comes before the focus has settled
+            r = run(['wtype', '-k', 'F11'], 6) if r is not None and r.returncode == 0 else r
+            return (True, '') if r is not None and r.returncode == 0 else (False, 'could not switch the screen mode')
         if what == 'screen':                      # full screen <-> window: the browser's own F11, sent to the radio window
             wins = out_of(['xdotool', 'search', '--name', '^Spectral']).split()
             if not wins:
                 return False, 'the radio window was not found'
             r = run(['xdotool', 'windowactivate', '--sync', wins[-1], 'key', '--clearmodifiers', 'F11'], 6)
             return (True, '') if r is not None and r.returncode == 0 else (False, 'could not switch the screen mode')
+        if what == 'minimize' and on_wayland():
+            run(['wlrctl', 'toplevel', 'minimize', 'title:Spectral'])
+            return True, ''
         if what == 'minimize':
             for w in out_of(['xdotool', 'search', '--name', '^Spectral']).split():
                 run(['xdotool', 'windowminimize', w])
@@ -4844,8 +4876,8 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             if netscan.vault_state() == 'none':
                 return False, 'no job vault on this kit yet: make one in a terminal with: sudo digi-jobvault create'
             try:
-                spawn(['qterminal', '-e', 'sh', '-c', 'echo "Job vault: type its passphrase."; sudo %s open; echo; '
-                       'printf "Enter closes this window. "; read x' % VAULT_TOOL], env)
+                spawn(terminal('sh', '-c', 'echo "Job vault: type its passphrase."; sudo %s open; echo; '
+                       'printf "Enter closes this window. "; read x' % VAULT_TOOL), env)
             except OSError:
                 return False, 'could not open a terminal: in one, type: sudo digi-jobvault open'
             return True, 'a terminal asks for the vault passphrase'
@@ -4921,7 +4953,8 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                 if type(channel) is not int or not (1 <= channel <= 14 or 32 <= channel <= 177):
                     return False, 'bad channel'
                 ch = channel
-            outdir = '/home/kali/job/sniff' if os.path.isdir('/home/kali/job/sniff') else '/run/digi-wifi-audit'
+            vault = os.path.join(digiconf.user_home(), 'job', 'sniff')
+            outdir = vault if os.path.isdir(vault) else '/run/digi-wifi-audit'
 
             def go():
                 if sniff.running():                      # one radio: take it from the sniffer, keep monitor mode on

@@ -49,7 +49,11 @@ travelling with its owner advertises the near-owner form, and nothing here flags
 """
 import json
 import os
+import sys
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 try:                                     # for metres() and the GPS fix; both already tested there
     import wardrive as wdlib
@@ -57,7 +61,7 @@ except Exception:                        # noqa: BLE001 - without it this still 
     wdlib = None
 
 STATE = os.path.expanduser('~/.local/state/digi-radio/tagwatch.json')
-LOGDIR = os.path.join(os.environ.get('DIGI_FILES_HOME') or os.path.expanduser('~kali'),
+LOGDIR = os.path.join(os.environ.get('DIGI_FILES_HOME') or digiconf.user_home(),
                       'Recordings', 'Trackers')
 PLACE_M = 100.0                  # a sighting this far from every known one is a new PLACE
 FAR_M = 500.0                    # two places this far apart is travelling, not drifting

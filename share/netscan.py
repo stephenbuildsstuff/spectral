@@ -28,7 +28,7 @@ Rules it keeps, whatever it is asked:
   * others and inside probe private ranges only, with a hop limit: by default the probes pass this network's own
     router and no other
   * no sign-in tries and no weakness tests: discovery, port and version checks and nmap's safe scripts only
-Results: one case folder per network, in the job vault when it is open (/home/kali/job/netscan), otherwise in
+Results: one case folder per network, in the job vault when it is open (~/job/netscan), otherwise in
 memory only (lost at power off). Progress: $XDG_RUNTIME_DIR/digi-net/state.json.
 """
 import argparse
@@ -48,6 +48,9 @@ import subprocess
 import sys
 import termios
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -55,7 +58,7 @@ if HERE not in sys.path:
 import netprofile                                                                       # noqa: E402
 
 NEVER = '/etc/digitalis/never-touch'
-VAULT = '/home/kali/job'                 # the job vault's folder (digi-jobvault); results go there while it is open
+VAULT = os.path.join(digiconf.user_home(), 'job')               # the job vault's folder (digi-jobvault); results go there while it is open
 LAB_IF = 'range'                         # the practice-range tunnel (digi-range): lab only
 RATE, RATE_GENTLE = 500, 100             # probe packets a second: the cap
 NMAP_SHARE = 0.9                         # nmap's own --max-rate is set a little under the cap

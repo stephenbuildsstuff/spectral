@@ -29,11 +29,15 @@ which is a sensible hygiene step between engagements and is NOT a forensic wipe.
 must not be recoverable, the whole-disk encryption and the job vault are the mechanisms, not this.
 """
 import os
+import sys
 import re
 import shutil
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
-HOME = os.environ.get('DIGI_FILES_HOME') or os.path.expanduser('~kali')
+HOME = os.environ.get('DIGI_FILES_HOME') or digiconf.user_home()
 
 # name -> (path, what it holds, may notes be written here)
 def _roots():

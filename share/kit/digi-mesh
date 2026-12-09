@@ -1,28 +1,31 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Spectral: which mesh has the LoRa radio, one at a time: Meshtastic (meshtasticd) or MeshCore (the radio
-# app's MeshCore engine, run by kali as a companion: no repeating, no position, no telemetry answers; the old MeshCore
+# app's MeshCore engine, run by the desktop user as a companion: no repeating, no position, no telemetry answers; the old MeshCore
 # window counts too). MeshCore is refused while a customer job network (job-...) is up: its adverts are public.
 # The radio app's Mesh page asks for this (sudo); it then tells its engine to take the radio.
 die() { echo "digi-mesh: $*" >&2; exit 1; }
-[ "$(id -u)" = 0 ] || die "run it with sudo: sudo /usr/local/sbin/digi-mesh ${1:-status}"
-FLAG=/run/user/$(id -u kali)/digi-radio/mesh-mc.onair      # the MeshCore engine holds the radio while this exists
-ENGINE='bin/python[0-9.]* /usr/local/share/digi-radio/meshd[.]py meshcore'      # the radio app's MeshCore engine (pkill -f pattern)
+[ "$(id -u)" = 0 ] || die "run it with sudo: sudo digi-mesh ${1:-status}"
+U=$(sed -n 's/^DIGI_USER=//p' /etc/digitalis/spectral.conf 2>/dev/null | tr -d "\"' " | tail -n1)   # the desktop user
+[ -n "$U" ] || { id kali >/dev/null 2>&1 && U=kali; } || U=$(getent passwd 1000 | cut -d: -f1)
+AIO=$(command -v aiov2_ctl || echo /usr/local/bin/aiov2_ctl)   # HackerGadgets' board control
+FLAG=/run/user/$(id -u "$U")/digi-radio/mesh-mc.onair      # the MeshCore engine holds the radio while this exists
+ENGINE='bin/python[0-9.]* /usr(/local)?/share/digi-radio/meshd[.]py meshcore'      # the radio app's MeshCore engine (pkill -f pattern)
 job_net() { nmcli -t -f NAME connection show --active 2>/dev/null | grep -m1 '^job-'; }
-gtk_running() { pgrep -u kali -f meshcore_console >/dev/null; }
+gtk_running() { pgrep -u "$U" -f meshcore_console >/dev/null; }
 mc_running() { gtk_running || [ -e "$FLAG" ]; }
 holds_radio() {                                          # a MeshCore engine with the LoRa chip's GPIO or SPI open
-  for p in $(pgrep -u kali -f "$ENGINE"); do
+  for p in $(pgrep -u "$U" -f "$ENGINE"); do
     ls -l /proc/$p/fd 2>/dev/null | grep -qE '/dev/(gpiochip|spidev)' && return 0
   done
   return 1
 }
 stop_meshcore() {
-  pkill -USR1 -u kali -f "$ENGINE" 2>/dev/null           # the engine lets go of the radio (and ends; the app restarts it)
-  gtk_running && pkill -TERM -u kali -f meshcore_console
+  pkill -USR1 -u "$U" -f "$ENGINE" 2>/dev/null           # the engine lets go of the radio (and ends; the app restarts it)
+  gtk_running && pkill -TERM -u "$U" -f meshcore_console
   for i in $(seq 1 15); do { mc_running || holds_radio; } || return 0; sleep 1; done
-  gtk_running && pkill -KILL -u kali -f meshcore_console
-  if [ -e "$FLAG" ] || holds_radio; then pkill -TERM -u kali -f "$ENGINE"; sleep 3; holds_radio && pkill -KILL -u kali -f "$ENGINE"; rm -f "$FLAG"; fi
+  gtk_running && pkill -KILL -u "$U" -f meshcore_console
+  if [ -e "$FLAG" ] || holds_radio; then pkill -TERM -u "$U" -f "$ENGINE"; sleep 3; holds_radio && pkill -KILL -u "$U" -f "$ENGINE"; rm -f "$FLAG"; fi
   echo "MeshCore did not let go by itself; ended (the radio app starts its engine again)."
 }
 case "${1:-status}" in
@@ -32,17 +35,17 @@ case "${1:-status}" in
     echo "The radio is free for MeshCore." ;;
   meshtastic)
     stop_meshcore
-    /usr/local/bin/aiov2_ctl LORA on >/dev/null 2>&1; sleep 2
+    "$AIO" LORA on >/dev/null 2>&1; sleep 2
     systemctl reset-failed meshtasticd 2>/dev/null       # a start that failed before must not block this one
     systemctl is-active --quiet meshtasticd || systemctl start meshtasticd
     echo "Meshtastic: $(systemctl is-active meshtasticd)" ;;
   off)
-    stop_meshcore; systemctl stop meshtasticd 2>/dev/null; /usr/local/bin/aiov2_ctl LORA off >/dev/null 2>&1
+    stop_meshcore; systemctl stop meshtasticd 2>/dev/null; "$AIO" LORA off >/dev/null 2>&1
     echo "MeshCore and Meshtastic off, LoRa rail off." ;;
   status)
     echo "MeshCore:   $([ -e "$FLAG" ] && echo 'on the air (radio app)' || { gtk_running && echo 'running (its own window)' || echo off; })"
     echo "Meshtastic: $(systemctl is-active meshtasticd)"
-    /usr/local/bin/aiov2_ctl --status 2>/dev/null | grep -E '^LORA'
+    "$AIO" --status 2>/dev/null | grep -E '^LORA'
     J=$(job_net); [ -z "$J" ] || echo "Customer job network up: $J (MeshCore refused)" ;;
   *) die "usage: sudo digi-mesh meshcore | meshtastic | off | status" ;;
 esac

@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    # the helpers are gone, so their sudo rules and the Web Access user go too (spectral.conf stays until purge)
+    rm -f /etc/sudoers.d/spectral /etc/sudoers.d/.spectral.new
+    rm -f /etc/systemd/system/digi-phone-web.service.d/spectral-user.conf
+    rmdir /etc/systemd/system/digi-phone-web.service.d 2>/dev/null || true
+fi
+if [ "$1" = purge ]; then
+    rm -f /etc/digitalis/spectral.conf /etc/digitalis/spectral.conf.new
+    rmdir /etc/digitalis 2>/dev/null || true
+    rm -rf /var/lib/spectral /var/lib/digitalis-phone
+fi
+#DEBHELPER#
+exit 0

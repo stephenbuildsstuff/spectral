@@ -1,0 +1,392 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""spectral-setup: get a uConsole ready for Spectral, and say what is still missing.
+
+  spectral-setup                      what is set up and what is missing, screen by screen (no changes; no root needed)
+  sudo spectral-setup --user NAME     run Spectral for NAME: its settings file, sudo rules and Web Access service
+  sudo spectral-setup --police-list [ZIP] [STATES]
+                                      build the Police screen's site list from the FCC's licence file (about 430 MB,
+                                      downloaded unless you give the zip; STATES like CO,NM, default every state;
+                                      needs about 2.2 GB free in /var/tmp while it builds)
+  sudo spectral-setup --nmap          give nmap raw-socket rights, so the Network screen's full scans work as on Kali
+  sudo spectral-setup --configure     what the package runs when it is installed: picks the desktop user (the one in
+                                      the settings file, else whoever ran sudo, else the first ordinary user)
+
+It never edits config.txt. The HackerGadgets AIO V2 board is set up by its own package
+(hackergadgets-uconsole-aio-board, in Rex's apt repository on his images); this only checks the result.
+The CM4 is the module Spectral has been used on; on a CM5 the checks below are written but untested.
+"""
+import grp
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PREFIX = '/usr/local' if HERE.startswith('/usr/local/') else '/usr'
+SHARE = PREFIX + '/share/digi-radio'
+SBIN = PREFIX + '/sbin'
+CONF = '/etc/digitalis/spectral.conf'
+SUDOERS = '/etc/sudoers.d/spectral'
+DROPIN = '/etc/systemd/system/digi-phone-web.service.d/spectral-user.conf'
+HELPERS = ('digi-presence-listen', 'digi-csi', 'digi-flock', 'digi-sniff', 'digi-wifi-audit', 'digi-mesh')
+FCC_ZIP = 'https://data.fcc.gov/download/pub/uls/complete/l_LMpriv.zip'
+FCC_FILES = ('HD.dat', 'EN.dat', 'LO.dat', 'FR.dat', 'EM.dat')
+PSDB = '/var/lib/spectral/ps-us.sqlite'
+AIO_GUIDE = 'https://hackergadgets.com/pages/hackergadgets-uconsole-rtl-sdr-lora-gps-rtc-usb-hub-all-in-one-extension-board-setup-guide'
+TTY = sys.stdout.isatty()
+
+
+def say(mark, text, hint=''):
+    col = {'ok': '32', 'no': '31', '--': '33', '..': '36'}.get(mark, '0')
+    tag = ('\033[%sm%-4s\033[0m' % (col, mark)) if TTY else '%-4s' % mark
+    print('  %s %s%s' % (tag, text, ('\n       ' + hint) if hint else ''))
+
+
+def run(*cmd, timeout=20):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def out(*cmd):
+    r = run(*cmd)
+    return r.stdout.strip() if r is not None and r.returncode == 0 else ''
+
+
+def need_root():
+    if os.geteuid() != 0:
+        sys.exit('spectral-setup: run that with sudo')
+
+
+def systemd():
+    return os.path.isdir('/run/systemd/system')
+
+
+# ------------------------------------------------------------------------------------------- the desktop user
+
+def conf_user():
+    try:
+        for line in open(CONF):
+            k, eq, v = line.strip().partition('=')
+            if eq and k.strip() == 'DIGI_USER':
+                return v.strip().strip('"\'') or None
+    except OSError:
+        pass
+    return None
+
+
+def ordinary(name):
+    try:
+        pw = pwd.getpwnam(name)
+    except (KeyError, TypeError):
+        return None
+    return pw if pw.pw_uid >= 1000 and pw.pw_uid < 60000 else None
+
+
+def pick_user():
+    for name in (conf_user(), os.environ.get('SUDO_USER'), 'kali'):
+        if name and ordinary(name):
+            return name
+    try:
+        return pwd.getpwuid(1000).pw_name
+    except KeyError:
+        return None
+
+
+def write_conf(name):
+    lines, done = [], False
+    try:
+        lines = open(CONF).read().splitlines()
+    except OSError:
+        lines = ['# Spectral\'s settings. spectral-setup writes this file; see spectral-setup --help.']
+    for i, line in enumerate(lines):
+        if line.strip().startswith('DIGI_USER='):
+            lines[i], done = 'DIGI_USER=' + name, True
+    if not done:
+        lines.append('DIGI_USER=' + name)
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    tmp = CONF + '.new'
+    with open(tmp, 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, CONF)
+
+
+def write_sudoers(name):
+    """The helpers the page runs with sudo -n, for this user only, checked with visudo before it is put in place."""
+    rule = ('# Spectral: the root helpers its page runs with sudo -n. Written by spectral-setup for the desktop user;\n'
+            '# what each one may do is in SECURITY.md (/usr/share/doc/spectral, or the source).\n'
+            '%s ALL=(root) NOPASSWD: %s\n' % (name, ', '.join(os.path.join(SBIN, h) for h in HELPERS)))
+    tmp = os.path.join(os.path.dirname(SUDOERS), '.spectral.new')      # a name with a dot: sudo never reads it
+    with open(tmp, 'w') as f:
+        f.write(rule)
+    os.chmod(tmp, 0o440)
+    r = run('visudo', '-cf', tmp)
+    if r is None or r.returncode != 0:
+        os.unlink(tmp)
+        raise SystemExit('spectral-setup: the sudo rules did not check out; nothing changed (%s)'
+                         % ((r.stdout + r.stderr).strip()[-200:] if r else 'no visudo'))
+    os.replace(tmp, SUDOERS)
+
+
+def write_dropin(name):
+    pw = pwd.getpwnam(name)
+    group = grp.getgrgid(pw.pw_gid).gr_name
+    os.makedirs(os.path.dirname(DROPIN), exist_ok=True)
+    with open(DROPIN, 'w') as f:
+        f.write('# Written by spectral-setup: Web Access runs as Spectral\'s desktop user.\n'
+                '[Service]\nUser=%s\nGroup=%s\n' % (name, group))
+    if systemd():
+        run('systemctl', 'daemon-reload')
+        run('systemctl', 'try-restart', 'digi-phone-web.service')
+
+
+def set_user(name, quiet=False):
+    need_root()
+    if not ordinary(name):
+        sys.exit('spectral-setup: %r is not an ordinary user on this system (uid 1000 or more)' % name)
+    write_conf(name)
+    write_sudoers(name)
+    write_dropin(name)
+    if not quiet:
+        print('Spectral now runs for %s: %s, %s and the Web Access service.' % (name, CONF, SUDOERS))
+
+
+def configure():
+    """The package's postinst: keep the user that is set, else choose one. Never fails the install."""
+    name = pick_user()
+    if not name:
+        print('spectral: no ordinary user yet. After making one, run: sudo spectral-setup --user NAME')
+        return 0
+    try:
+        set_user(name, quiet=True)
+    except SystemExit as e:
+        print('spectral: %s' % e)
+        return 0
+    print('spectral: set up for the desktop user %s (change it with: sudo spectral-setup --user NAME)' % name)
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------- the report
+
+def module():
+    try:
+        model = open('/proc/device-tree/model').read().strip('\0 \n')
+    except OSError:
+        model = ''
+    kind = 'CM5' if 'Compute Module 5' in model else 'CM4' if 'Compute Module 4' in model else ''
+    return kind, model
+
+
+def installed(pkg):
+    return out('dpkg-query', '-W', '-f=${Status}', pkg) == 'install ok installed'      # not "... not-installed"
+
+
+def has(prog):
+    return shutil.which(prog, path=os.environ.get('PATH', '') + ':/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin')
+
+
+def py_has(mod, python='/usr/bin/python3'):
+    r = run(python, '-c', 'import %s' % mod, timeout=60)
+    return r is not None and r.returncode == 0
+
+
+def session(user):
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+        socks = [n for n in os.listdir('/run/user/%d' % uid) if re.fullmatch(r'wayland-\d+', n)]
+    except (KeyError, OSError):
+        socks = []
+    return 'Wayland' if socks else 'X11 or none running'
+
+
+def report():
+    user = conf_user() or pick_user()
+    kind, model = module()
+    version = out('dpkg-query', '-W', '-f=${Version}', 'spectral') if PREFIX == '/usr' else ''
+    print('Spectral %s (%s)' % (version or '', 'the Debian package' if PREFIX == '/usr' else 'installed by hand under /usr/local'))
+
+    print('\nThis kit')
+    say('ok' if kind == 'CM4' else '--' if kind == 'CM5' else '..', model or 'not a Raspberry Pi compute module',
+        'Spectral has been used on a CM4; the CM5 settings below are written but untested.' if kind == 'CM5' else
+        '' if kind == 'CM4' else 'Spectral is made for the ClockworkPi uConsole with a CM4 (or a CM5, untested).')
+    if user and ordinary(user):
+        say('ok', 'desktop user: %s%s' % (user, '' if conf_user() else ' (not written down yet: sudo spectral-setup --user %s)' % user))
+        groups = {g.gr_name for g in grp.getgrall() if user in g.gr_mem} | {grp.getgrgid(pwd.getpwnam(user).pw_gid).gr_name}
+        lacking = [g for g in ('plugdev', 'gpio', 'dialout', 'netdev') if g not in groups and any(x.gr_name == g for x in grp.getgrall())]
+        if lacking:
+            say('--', '%s is not in the group(s) %s, which the radio, the board\'s switches or the GPS may need'
+                % (user, ', '.join(lacking)), 'sudo usermod -aG %s %s   (then log out and in)' % (','.join(lacking), user))
+    else:
+        say('no', 'no desktop user set', 'sudo spectral-setup --user NAME')
+    say('ok' if os.path.exists(SUDOERS) else 'no', 'sudo rules for the helpers (%s)' % SUDOERS,
+        '' if os.path.exists(SUDOERS) else 'sudo spectral-setup --user %s' % (user or 'NAME'))
+    if systemd():
+        st = out('systemctl', 'is-active', 'digi-phone-web.service') or 'inactive'
+        say('ok' if st == 'active' else '--', 'Web Access service: %s (closed until you open it in Settings)' % st)
+    sess = session(user) if user else 'unknown'
+    tools = ['wlrctl', 'wtype'] if sess == 'Wayland' else ['xdotool']
+    missing = [t for t in tools if not has(t)]
+    say('ok' if not missing else '--', 'desktop: %s; window tools %s' % (sess, 'present' if not missing else 'missing: ' + ' '.join(missing)),
+        'sudo apt install %s' % ' '.join(missing) if missing else '')
+    browser = has('chromium') or has('firefox-esr') or has('firefox')
+    say('ok' if browser else 'no', 'browser for the app window: %s' % (os.path.basename(browser) if browser else 'none'),
+        '' if browser else 'sudo apt install chromium')
+
+    print('\nThe AIO V2 board')
+    board = installed('hackergadgets-uconsole-aio-board')
+    say('ok' if board else '--', 'HackerGadgets board package (hackergadgets-uconsole-aio-board) %s' % ('installed' if board else 'not installed'),
+        '' if board else 'On Rex\'s images: sudo apt install --install-recommends hackergadgets-uconsole-aio-board\n'
+        '       Elsewhere, HackerGadgets\' guide: ' + AIO_GUIDE)
+    say('ok' if has('aiov2_ctl') else '--', 'aiov2_ctl, which switches the radio, LoRa and GPS on and off',
+        '' if has('aiov2_ctl') else 'comes with the board package, or github.com/hackergadgets/aiov2_ctl')
+    say('ok' if os.path.exists('/dev/spidev1.0') else '--', 'LoRa radio on SPI1 (/dev/spidev1.0)',
+        '' if os.path.exists('/dev/spidev1.0') else 'set up by the board package (config.txt: SPI1 with one chip select)')
+    gps = '/dev/ttyAMA0' if kind == 'CM5' else '/dev/ttyS0'
+    say('ok' if os.path.exists(gps) else '--', 'GPS serial port %s%s' % (gps, ' (CM5, untested)' if kind == 'CM5' else ''),
+        '' if os.path.exists(gps) else 'set up by the board package (config.txt: the UART, and no serial console on it)')
+    gpsd = systemd() and out('systemctl', 'is-active', 'gpsd.service') == 'active'
+    say('ok' if gpsd else '--', 'gpsd %s' % ('running' if gpsd else 'not running'),
+        '' if gpsd else 'sudo apt install gpsd gpsd-clients, with DEVICES="%s" in /etc/default/gpsd' % gps)
+    rtc = os.path.exists('/sys/class/rtc/rtc0')
+    say('ok' if rtc else '..', 'real-time clock %s' % ('present' if rtc else 'not found (the time is lost when off the network)'))
+    sdr = '0bda:2838' in out('lsusb')
+    say('ok' if sdr else '..', 'RTL-SDR on USB %s' % ('seen' if sdr else 'not seen now (it may be switched off: aiov2_ctl SDR on)'))
+
+    print('\nScreens and what they need')
+    checks = [
+        ('Listen, Scan all', [('rtl_sdr', 'rtl-sdr'), ('py:gnuradio', 'gnuradio'), ('py:osmosdr', 'gr-osmosdr')]),
+        ('Listen extras', [('ffmpeg', 'ffmpeg'), ('rigctl', 'libhamlib-utils'), ('py:SoapySDR', 'python3-soapysdr')]),
+        ('Radar', [('bluetoothctl', 'bluez'), ('iw', 'iw')]),
+        ('Aircraft', [('readsb', 'readsb (comes with the board package; Debian\'s starts a service that holds the radio)')]),
+        ('Ships', [('AIS-catcher', 'AIS-catcher: not in Debian; .deb files at github.com/jvde-github/AIS-catcher/releases')]),
+        ('APRS', [('direwolf', 'direwolf'), ('rtl_fm', 'rtl-sdr')]),
+        ('Satellites', [('satdump', 'satdump'), ('py:ephem', 'python3-ephem')]),
+        ('Sensors, Remotes', [('rtl_433', 'rtl-433')]),
+        ('Remotes: Check a frame', [('direwolf', 'direwolf'), ('multimon-ng', 'multimon-ng'), ('minimodem', 'minimodem')]),
+        ('Mesh: Meshtastic', [('meshtasticd', 'meshtasticd: comes with the board package, or Meshtastic\'s repository '
+                               '(meshtastic.org/docs/meshtasticd/installation/debian)'), ('py:meshtastic', 'python3-meshtastic')]),
+        ('Wi-Fi', [('tcpdump', 'tcpdump'), ('kismet', 'kismet: not in Debian 13; kismetwireless.net/packages')]),
+        ('Wi-Fi audit and Wireshark (your choice)', [('airodump-ng', 'aircrack-ng'), ('mdk4', 'mdk4'), ('wifite', 'wifite'),
+                                                     ('wireshark', 'wireshark')]),
+        ('Network', [('nmap', 'nmap')]),
+    ]
+    apt = []
+    for screen, items in checks:
+        miss = []
+        for what, pkg in items:
+            ok = py_has(what[3:]) if what.startswith('py:') else bool(has(what))
+            if not ok:
+                miss.append((what.replace('py:', 'Python module '), pkg))
+        if not miss:
+            say('ok', screen)
+        else:
+            pkgs = sorted({p for _, p in miss if ' ' not in p})
+            notes = [p for _, p in miss if ' ' in p]
+            say('--', '%s: missing %s' % (screen, ', '.join(m[0] for m in miss)),
+                '\n       '.join((['sudo apt install ' + ' '.join(pkgs)] if pkgs else []) + notes))
+            if '(your choice)' not in screen:      # the audit tools send frames: only on networks you own or may test
+                apt += pkgs
+    op25 = os.path.isdir('/opt/digitalis/op25')
+    say('ok' if op25 else '--', 'Police: OP25 %s' % ('found' if op25 else 'not installed (built from source into /opt/digitalis/op25; see INSTALL.md)'))
+    ps = any(os.path.exists(p) for p in (PSDB, os.path.join(SHARE, 'ps-us.sqlite')))
+    say('ok' if ps else '--', 'Police: site list %s' % ('present' if ps else 'not built yet'), '' if ps else 'sudo spectral-setup --police-list')
+    nm = has('nmap')
+    if nm:
+        caps = out('getcap', os.path.realpath(nm))
+        say('ok' if 'cap_net_raw' in caps else '--', 'Network: nmap %s raw-socket rights' % ('has' if 'cap_net_raw' in caps else 'lacks'),
+            '' if 'cap_net_raw' in caps else 'the full scans need them: sudo spectral-setup --nmap')
+    if apt:
+        print('\nOne line for the Debian packages above:\n  sudo apt install %s' % ' '.join(sorted(set(apt))))
+    print('\nOpen Spectral from the menu, or run: digi-radio open')
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------- the extras
+
+def police_list(args):
+    need_root()
+    zpath = next((a for a in args if a.endswith('.zip')), None)
+    states = next((a for a in args if re.fullmatch(r'[A-Za-z]{2}(,[A-Za-z]{2})*', a)), '')
+    builder = next((p for p in (os.path.join(SHARE, 'fcc', 'build_psdb.py'), os.path.join(HERE, '..', 'fcc', 'build_psdb.py'))
+                    if os.path.exists(p)), None)
+    if not builder:
+        sys.exit('spectral-setup: build_psdb.py is not installed')
+    free = shutil.disk_usage('/var/tmp').free
+    if free < (1.8e9 if zpath else 2.3e9):
+        sys.exit('spectral-setup: /var/tmp has %.1f GB free; the build needs about %.1f GB for a while'
+                 % (free / 1e9, 1.8 if zpath else 2.3))
+    work = tempfile.mkdtemp(prefix='spectral-fcc-', dir='/var/tmp')
+    try:
+        if not zpath:
+            zpath = os.path.join(work, 'l_LMpriv.zip')
+            print('Downloading the FCC\'s private land mobile licences (about 430 MB) from %s ...' % FCC_ZIP)
+            r = subprocess.run(['curl', '-fL', '--retry', '3', '-o', zpath, FCC_ZIP])
+            if r.returncode != 0:
+                sys.exit('spectral-setup: the download failed')
+        print('Unpacking the five tables the list needs ...')
+        with zipfile.ZipFile(zpath) as z:
+            for name in FCC_FILES:
+                z.extract(name, work)
+        os.makedirs(os.path.dirname(PSDB), exist_ok=True)
+        tmp = PSDB + '.new'
+        cmd = [sys.executable, builder, work, tmp] + ([states.upper()] if states else [])
+        print('Building the site list%s (a few minutes on a CM4) ...' % (' for ' + states.upper() if states else ' for every state'))
+        if subprocess.run(cmd).returncode != 0:
+            sys.exit('spectral-setup: building the list failed')
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, PSDB)
+        print('Done: %s. The Police screen uses it from now on.' % PSDB)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return 0
+
+
+def nmap_rights(args):
+    need_root()
+    nm = has('nmap')
+    if not nm:
+        sys.exit('spectral-setup: nmap is not installed (sudo apt install nmap)')
+    real = os.path.realpath(nm)
+    print('This lets every user of this system run nmap with raw sockets (cap_net_raw, cap_net_admin and\n'
+          'cap_net_bind_service on %s), as Kali does, so the Network screen\'s scans work without root.\n'
+          'An upgrade of the nmap package removes it again; run this again then.' % real)
+    if '--yes' not in args:
+        if not sys.stdin.isatty() or input('Go ahead? [y/N] ').strip().lower() not in ('y', 'yes'):
+            print('Nothing changed.')
+            return 1
+    r = run('setcap', 'cap_net_raw,cap_net_admin,cap_net_bind_service+eip', real)
+    if r is None or r.returncode != 0:
+        sys.exit('spectral-setup: setcap failed (%s)' % ((r.stderr or '').strip() if r else 'no setcap: sudo apt install libcap2-bin'))
+    print('Done: %s' % out('getcap', real))
+    return 0
+
+
+def main(argv):
+    if not argv:
+        return report()
+    if argv[0] in ('-h', '--help'):
+        print(__doc__.strip())
+        return 0
+    if argv[0] == '--configure':
+        need_root()
+        return configure()
+    if argv[0] == '--user' and len(argv) == 2:
+        set_user(argv[1])
+        return 0
+    if argv[0] == '--police-list':
+        return police_list(argv[1:])
+    if argv[0] == '--nmap':
+        return nmap_rights(argv[1:])
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

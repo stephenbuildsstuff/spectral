@@ -13,7 +13,8 @@ Output: an SQLite file with sites (one per licence location; simulcast towers of
 are one site) and their frequencies, each with what the emissions say (analog FM, P25, DMR, NXDN, other digital).
 
   python3 build_psdb.py ULS_DIR OUT.sqlite [STATES]       (STATES: two-letter codes, e.g. CO,NM; default every state)
-The radio app looks for ps-us.sqlite beside its files (/usr/local/share/digi-radio).
+The radio app looks for ps-us.sqlite beside its files (/usr/local/share/digi-radio by hand), or in
+/var/lib/spectral (the package: sudo spectral-setup --police-list builds it there).
 """
 import collections
 import os

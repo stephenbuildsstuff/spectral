@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""wifisniff: the radio app's sniffers, run as root through /usr/local/sbin/digi-sniff.   (Spectral, 16 Nov 2026)
+"""wifisniff: the radio app's sniffers, run as root through digi-sniff.   (Spectral, 16 Nov 2026)
 
 LAB ONLY (run-book 4): the practice range and our own networks, until stephenbuildsstuff changes the rule. Each start and stop is
 noted in the system journal (tag digi-lab). Both modes only listen: airodump-ng and tcpdump send nothing.
@@ -15,14 +15,13 @@ noted in the system journal (tag digi-lab). Both modes only listen: airodump-ng 
   digi-sniff kismet on|off|status                             Kismet on wlan0mon, logging nothing to disk; its page
                                                               answers on this kit only (127.0.0.1:2501)
 
-For the app: /run/digi-sniff/state.json (group kali), refreshed every second; commands on /run/digi-sniff/ctl.sock.
-Nothing is written to disk unless "save" is on: then the packets go to the job vault (/home/kali/job/sniff) while it
+For the app: /run/digi-sniff/state.json (the desktop user's group), refreshed every second; commands on /run/digi-sniff/ctl.sock.
+Nothing is written to disk unless "save" is on: then the packets go to the job vault (~/job/sniff) while it
 is open, otherwise to memory (/run/digi-sniff/saved, gone at power off), at most 500 MB a file.
 """
 import argparse
 import collections
 import glob
-import grp
 import json
 import os
 import re
@@ -32,11 +31,14 @@ import subprocess
 import sys
 import threading
 import time
+if os.path.dirname(os.path.realpath(__file__)) not in sys.path:     # loaded by its path (a test): its folder too
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import digiconf  # noqa: E402  (where this install is, and whose desktop it serves)
 
 RUN = os.environ.get('DIGI_SNIFF_RUN') or '/run/digi-sniff'      # tests use another folder
 STATE, CTL, PIDF, LOG = RUN + '/state.json', RUN + '/ctl.sock', RUN + '/pid', RUN + '/daemon.log'
 MON = os.environ.get('DIGI_SNIFF_MON') or 'wlan0mon'
-VAULT = '/home/kali/job'
+VAULT = os.path.join(digiconf.user_home(), 'job')
 SAVE_MAX = 500 * 1024 * 1024
 OUI_FILES = ('/usr/share/ieee-data/oui.txt', '/usr/share/aircrack-ng/airodump-ng-oui.txt')
 FAKE = os.environ.get('DIGI_SNIFF_FAKE') == '1'
@@ -51,11 +53,8 @@ APP_PORTS = {53: 'DNS', 5353: 'mDNS', 5355: 'LLMNR', 67: 'DHCP', 68: 'DHCP', 190
              51820: 'WireGuard', 500: 'IPsec', 4500: 'IPsec'}
 
 
-def kali_gid():
-    try:
-        return grp.getgrnam('kali').gr_gid
-    except KeyError:
-        return 0
+def user_gid():
+    return digiconf.user_gid()
 
 
 def jsave(path, obj, mode=0o640):
@@ -64,7 +63,7 @@ def jsave(path, obj, mode=0o640):
         json.dump(obj, f, separators=(',', ':'))
     os.chmod(tmp, mode)
     try:
-        os.chown(tmp, 0, kali_gid())
+        os.chown(tmp, 0, user_gid())
     except OSError:
         pass
     os.replace(tmp, path)
@@ -510,7 +509,7 @@ class Sniffer:
         sock.bind(CTL)
         os.chmod(CTL, 0o660)
         try:
-            os.chown(CTL, 0, kali_gid())
+            os.chown(CTL, 0, user_gid())
         except OSError:
             pass
         sock.settimeout(0.25)
@@ -715,7 +714,7 @@ def main(argv=None):
         return 2
     os.makedirs(RUN, mode=0o750, exist_ok=True)
     try:
-        os.chown(RUN, 0, kali_gid())
+        os.chown(RUN, 0, user_gid())
         os.chmod(RUN, 0o750)
     except OSError:
         pass

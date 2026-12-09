@@ -10,7 +10,7 @@ Please report security problems privately, through this repository's private vul
 Spectral is built for one operator on one handheld kit. Some things that would be faults in a shared or server
 program are deliberate here, and they are listed so nobody has to discover them.
 
-**The kit's own screen.** Spectral runs as the desktop user (`kali`). Its page server listens on `127.0.0.1:8090`.
+**The kit's own screen.** Spectral runs as the desktop user (`kali` on the first kit; with the package, the user who installed it, or the one `spectral-setup --user` names). Its page server listens on `127.0.0.1:8090`.
 An action (`POST /api/do`) must carry the right `Host` and `Origin` headers and a token that changes at every start
 and is written into the page. Reading state (`GET`) needs only the `Host` header. Any program running on the kit
 can fetch the page and so read the token: **anything running on the kit can read Spectral's state and drive it**,
@@ -45,7 +45,7 @@ These were found in the code review of 9 December 2026 and left as they are, by 
 - A Web Access session can extend its own window and change the adapters (above). There is no per-device expiry or
   revoke: `digi-phone-web --forget` signs every device out. There is no cap on connections.
 - If no kit password has been set, the first device to pair sets it. Set one on the kit first:
-  `sudo -u kali digi-phone-web --set-pass`.
+  `sudo digi-phone-web --set-pass`.
 - The transmit audit line is written when a transmission ends, so a crash part-way through leaves no line. A
   failure to write the log is reported (`logged: false`) but does not stop the transmission.
 - The sniffer helper runs as root and writes captures into the desktop user's job folder, which that user controls.

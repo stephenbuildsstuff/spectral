@@ -23,7 +23,8 @@ import os
 import sqlite3
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DB = next((p for p in (os.path.join(HERE, 'ps-us.sqlite'), os.path.join(HERE, 'ps-tx.sqlite')) if os.path.exists(p)),
+DB = next((p for p in (os.path.join(HERE, 'ps-us.sqlite'), os.path.join(HERE, 'ps-tx.sqlite'),
+                       '/var/lib/spectral/ps-us.sqlite') if os.path.exists(p)),      # (the package's: spectral-setup --police-list)
           os.path.join(HERE, 'ps-us.sqlite'))
 KM_PER_MI = 1.609344
 # national interoperability channels (NIFOG): VHF and UHF calling and tactical channels, mutual aid

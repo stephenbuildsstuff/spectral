@@ -101,8 +101,27 @@ def set_tz(tz):
     return True
 
 
-def session_env(user='kali'):
-    """DISPLAY, XAUTHORITY and the session bus of the user's desktop, for xfconf."""
+def desktop_user():
+    """The desktop user: DIGI_USER in /etc/digitalis/spectral.conf, else kali (the first kit's), else uid 1000."""
+    import pwd
+    try:
+        for line in open('/etc/digitalis/spectral.conf'):
+            k, eq, v = line.strip().partition('=')
+            if eq and k.strip() == 'DIGI_USER' and v.strip().strip('"\''):
+                return v.strip().strip('"\'')
+    except OSError:
+        pass
+    for get in (lambda: pwd.getpwnam('kali'), lambda: pwd.getpwuid(1000)):
+        try:
+            return get().pw_name
+        except KeyError:
+            pass
+    return 'kali'
+
+
+def session_env(user=None):
+    """DISPLAY, XAUTHORITY and the session bus of the user's Xfce desktop, for xfconf (none elsewhere)."""
+    user = user or desktop_user()
     try:
         import pwd
         uid = pwd.getpwnam(user).pw_uid
@@ -127,8 +146,9 @@ def session_env(user='kali'):
     return None
 
 
-def panel_clocks(tz, user='kali'):
+def panel_clocks(tz, user=None):
     """Point the taskbar clock(s) at the timezone (a running panel keeps the zone it started with)."""
+    user = user or desktop_user()
     env = session_env(user)
     if not env:
         return 'no desktop session'
