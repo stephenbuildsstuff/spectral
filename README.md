@@ -130,6 +130,14 @@ else (GNU Radio, rtl_433, direwolf, ffmpeg, a meshtasticd built for simulation..
 missing. Nothing in them transmits or needs a radio. The page tests drive the real page in a browser against a
 made-up kit; `test/README.md` explains both.
 
+## Support
+
+Spectral is free, and it is made by one person with more ideas than money. If it has earned a place on your
+uConsole, please subsidize my dreams: [sponsor me on GitHub](https://github.com/sponsors/stephenbuildsstuff), or use
+the Sponsor button at the top of this page. Sponsorships pay for the tools Spectral is built with, starting with the
+Claude subscription that writes much of the code alongside me, and buy the evenings that turn "what if" into the next
+release.
+
 ## Security
 
 `SECURITY.md` describes the trust model (who can do what on the kit and over Web Access), the known open items, and
