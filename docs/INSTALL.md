@@ -10,7 +10,10 @@ The package is made for a ClockworkPi uConsole (CM4) with the HackerGadgets AIO 
    the clock, `aiov2_ctl` (the switches for each part), SDR++, readsb and meshtasticd. Elsewhere, follow
    [HackerGadgets' setup guide](https://hackergadgets.com/pages/hackergadgets-uconsole-rtl-sdr-lora-gps-rtc-usb-hub-all-in-one-extension-board-setup-guide).
    Spectral never edits `config.txt`.
-2. `sudo apt install ./spectral_0.1.0_all.deb` (from the releases page, or built as below).
+2. `sudo apt install ./spectral_0.1.0_all.deb` (from the releases page, or built as below). The package adds
+   Spectral's apt repository (`/etc/apt/sources.list.d/spectral.sources`, with its key in
+   `/etc/apt/keyrings/spectral-archive-keyring.gpg`, fingerprint `2101 F628 D811 622F 28F2  DCD2 FF36 3A2A A70C 8968`),
+   so later versions come with `apt upgrade`. Removing the package keeps those two files; purging removes them.
 3. `spectral-setup` (no sudo) checks the module, the board, the desktop and each screen, and gives the line that
    adds whatever is missing.
 
@@ -44,7 +47,8 @@ Things to add by hand:
 | Satellites | recording | SatDump is installed, but recording stays off until it has been checked on the kit (a file `sat-record` in `/usr/share/digi-radio`) |
 
 **Building the package.** On Debian 13 with `debhelper` and `dh-python`, in a checkout: `dpkg-buildpackage -b
--uc -us`. The package is `../spectral_<version>_all.deb`.
+-uc -us`. The package is `../spectral_<version>_all.deb`. The repository is the `gh-pages` branch of this
+repository (suite `trixie`, component `main`), with its Release file signed by the key above.
 
 ## By hand (the first kit's layout)
 

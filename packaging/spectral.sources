@@ -1,0 +1,9 @@
+# Spectral's apt repository, added by the spectral package: later versions arrive with apt upgrade.
+# Signed with the key in /etc/apt/keyrings/spectral-archive-keyring.gpg
+# (2101 F628 D811 622F 28F2  DCD2 FF36 3A2A A70C 8968). Removing the package keeps both files, so it can be
+# installed again; purging it (apt purge spectral) removes them.
+Types: deb
+URIs: https://stephenbuildsstuff.github.io/spectral
+Suites: trixie
+Components: main
+Signed-By: /etc/apt/keyrings/spectral-archive-keyring.gpg

@@ -3,6 +3,8 @@ spectral (0.1.0) unstable; urgency=medium
   * First package, for Rex's Debian 13 (Trixie) uConsole image: everything under
     /usr, the desktop user chosen at install (spectral-setup --user changes it),
     the window raised and hidden with wlrctl on Wayland desktops, and
-    spectral-setup to say what each screen still needs.
+    spectral-setup to say what each screen still needs. It adds Spectral's
+    apt repository (stephenbuildsstuff.github.io/spectral), so later versions
+    come with apt upgrade.
 
  -- Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>  Wed, 09 Dec 2026 07:00:00 +0000

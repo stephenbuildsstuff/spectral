@@ -16,7 +16,8 @@ override_dh_auto_test:
 override_dh_auto_install:
 	install -d $(D)/usr/share/digi-radio/phone $(D)/usr/share/digi-radio/dv $(D)/usr/share/digi-radio/fcc \
 	    $(D)/usr/bin $(D)/usr/sbin $(D)/usr/share/digitalis-wireless/applications \
-	    $(D)/usr/share/applications $(D)/usr/share/icons/hicolor/scalable/apps $(D)/var/lib/spectral
+	    $(D)/usr/share/applications $(D)/usr/share/icons/hicolor/scalable/apps $(D)/var/lib/spectral \
+	    $(D)/etc/apt/keyrings $(D)/etc/apt/sources.list.d
 	install -m 644 share/*.py share/index.html share/*.json share/*.gz share/*.svg share/direwolf-rx.conf \
 	    $(D)/usr/share/digi-radio/
 	install -m 644 share/phone/* $(D)/usr/share/digi-radio/phone/
@@ -29,6 +30,9 @@ override_dh_auto_install:
 	install -m 644 share/apps/*.desktop $(D)/usr/share/digitalis-wireless/applications/
 	install -m 644 packaging/spectral.desktop $(D)/usr/share/applications/
 	install -m 644 share/digitalis-radio.svg $(D)/usr/share/icons/hicolor/scalable/apps/spectral.svg
+	# Spectral's apt repository and its key, so later versions come with apt upgrade
+	install -m 644 packaging/spectral-archive-keyring.gpg $(D)/etc/apt/keyrings/
+	install -m 644 packaging/spectral.sources $(D)/etc/apt/sources.list.d/
 	for u in digi-phone-web digi-phone-link; do \
 	    sed 's#/usr/local/sbin/#/usr/sbin/#' etc/$$u.service > debian/spectral.$$u.service; done
 	sed 's#/usr/local/sbin/#/usr/sbin/#' tz/digi-tz-gps.service > debian/spectral.digi-tz-gps.service

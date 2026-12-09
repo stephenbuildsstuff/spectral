@@ -61,16 +61,25 @@ simulated, and the police systems are public FCC licence records near Denver.
 
 On a uConsole with the AIO V2 board, running Rex's Debian 13 (Trixie) image:
 
-1. Download `spectral_0.1.0_all.deb` from the [releases page](https://github.com/stephenbuildsstuff/spectral/releases).
-2. Install it with its dependencies: `sudo apt install ./spectral_0.1.0_all.deb`
-3. Run `spectral-setup`. It checks the board and lists what each screen still needs, with the line that adds it.
-4. Open Spectral from the applications menu (it is under Internet or Network), or run `digi-radio open`.
+1. Download the package and install it with its dependencies:
+
+   ```
+   curl -LO https://github.com/stephenbuildsstuff/spectral/releases/download/v0.1.0/spectral_0.1.0_all.deb
+   sudo apt install ./spectral_0.1.0_all.deb
+   ```
+
+   It also adds Spectral's apt repository, so later versions come with `sudo apt update && sudo apt upgrade`.
+2. Run `spectral-setup`. It checks the board and lists what each screen still needs, with the line that adds it.
+3. Open Spectral from the applications menu (it is under Internet or Network), or run `digi-radio open`.
+
+0.1.0 is a pre-release: it has been tested on Debian 13, but not yet on a uConsole.
 
 The package sets itself up for the user who installs it (`sudo spectral-setup --user NAME` changes that). The
 board itself is set up by its own package, `hackergadgets-uconsole-aio-board`, which is in Rex's repository and
 which Spectral's package asks for. A few programs are not in Debian and are added by hand: OP25 for the Police
 screen, AIS-catcher, Kismet. `docs/INSTALL.md` has the details, the hand install the first kit used, and how to
-build the package.
+build the package. The repository is `https://stephenbuildsstuff.github.io/spectral`, signed with the key
+`2101 F628 D811 622F 28F2  DCD2 FF36 3A2A A70C 8968`.
 
 ## Hardware
 

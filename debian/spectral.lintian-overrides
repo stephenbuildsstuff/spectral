@@ -1,0 +1,2 @@
+# Not a Debian archive package: it adds its own repository on purpose, so later versions come with apt upgrade.
+spectral: package-installs-apt-sources [etc/apt/sources.list.d/spectral.sources]
