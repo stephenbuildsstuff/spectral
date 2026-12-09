@@ -13,5 +13,6 @@ little you know about radio.
 The maintainer may edit or remove comments, lock conversations, or block people who break these rules, and will say
 why when it is safe to.
 
-**To report something**, open the "..." menu on the comment, issue or discussion, choose **Report content**, and
-report it to the repository's maintainers. That stays private. Something serious can also be reported to GitHub.
+**To report something**, open the "..." menu on the comment, issue or discussion and choose **Report content**: that
+goes to GitHub's staff, privately. To reach the maintainer privately, open a report from the Security tab ("Report a
+vulnerability") and say it is about conduct: only the maintainer and you can read it.
