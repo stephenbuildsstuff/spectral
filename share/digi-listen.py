@@ -68,6 +68,10 @@ SNAP_WIN = {'wfm': 120000, 'nfm': 15000, 'am': 12000, 'dsb': 12000, 'usb': 3000,
 SNAP_ROUND = {'wfm': 100000, 'nfm': 1250, 'am': 100, 'dsb': 100, 'usb': 10, 'lsb': 10, 'cw': 10, 'raw': 100}
 DIST_DB = {'wfm': 0.02, 'nfm': 0.5, 'am': 0.5, 'dsb': 0.5, 'usb': 2.0, 'lsb': 2.0, 'cw': 4.0, 'raw': 0.5}
 SSB_LOW = 150                        # Hz between the carrier and the sideband's lowest audio
+# SoapySDR's name for Lime's radios. Lime Suite NG, the only Lime software that knows the LimeSDR Micro, registers
+# 'limesuiteng'; the older Lime Suite (Debian's soapysdr-module-lms7) registers 'lime' and still drives older LimeSDRs.
+SOAPY_LIME = 'driver=limesuiteng'
+SOAPY_LIME_OLD = 'driver=lime'
 DEFAULTS = {
     'f': 162550000, 'mode': 'nfm', 'g': 'noaa', 'i': 6,
     'bw': dict(rxlib.DEF_BW),
@@ -75,7 +79,7 @@ DEFAULTS = {
     'sql': 10.0, 'vol': 0.6, 'gain': 40.2, 'agc': 'med', 'deemph': 75, 'stereo': False, 'tone': True, 'pitch': 700,
     'zoom': 0, 'rate': 1024000, 'ppm': 0, 'bias': False, 'dcblock': False, 'fft': 2048, 'fps': 10, 'avg': 0.35,
     'hang': 2.5, 'wfmin': 0, 'wfmax': 40, 'recskip': False, 'rds': True,
-    'dev': 'rtl', 'amp': False, 'soapy': 'driver=lime', 'devgain': {'hackrf': 40, 'soapy': 36}, 'devrate': {'hackrf': 2000000, 'soapy': 2000000},
+    'dev': 'rtl', 'amp': False, 'soapy': SOAPY_LIME, 'devgain': {'hackrf': 40, 'soapy': 36}, 'devrate': {'hackrf': 2000000, 'soapy': 2000000},
 }
 # the radios the receiver can use (receive only): the AIO's RTL-SDR, a HackRF on USB, any SoapySDR radio (LimeSDR)
 DEVICES = {
@@ -651,10 +655,16 @@ def flowgraph_class():
                 if self.dev == 'hackrf':
                     args = 'numchan=1 hackrf=0' + (',bias=1' if p['bias'] else '')
                 elif self.dev == 'soapy':
-                    args = 'numchan=1 soapy=0,' + p.get('soapy', 'driver=lime')
+                    args = 'numchan=1 soapy=0,' + p.get('soapy', SOAPY_LIME)
                 else:
                     args = 'numchan=1 rtl=0' + (',direct_samp=%d' % self.direct if self.direct else '') + (',bias=1' if p['bias'] else '')
-                self.src = osmosdr.source(args=args)
+                try:
+                    self.src = osmosdr.source(args=args)
+                except RuntimeError:
+                    # no Lime Suite NG radio answered: an older LimeSDR may still answer to the older Lime Suite's name
+                    if self.dev != 'soapy' or p.get('soapy', SOAPY_LIME) != SOAPY_LIME:
+                        raise
+                    self.src = osmosdr.source(args='numchan=1 soapy=0,' + SOAPY_LIME_OLD)
                 self.src.set_sample_rate(self.rate)
                 self.src.set_bandwidth(0)
                 self.amp = bool(p.get('amp'))
@@ -1053,6 +1063,8 @@ class Receiver:
                 s[k].update({m: x for m, x in v.items() if m in MODES and isinstance(x, (int, float)) and x > 0})
             elif k in s and k not in ('bw', 'step'):
                 s[k] = v
+        if s['soapy'] == SOAPY_LIME_OLD:              # the old default, saved before Lime Suite NG
+            s['soapy'] = SOAPY_LIME
         if s['mode'] not in MODES:
             s['mode'] = 'nfm'
         if s['rate'] not in OPTS['rate']:
@@ -1092,7 +1104,7 @@ class Receiver:
                 'stream': self.stream,
                 'rds': self.rdsr if self.mode == 'wfm' and self.s.get('rds') else None,
                 'gain': self.gain(), 'vol': float(self.s['vol']), 'direct': self.direct,
-                'dev': self.dev(), 'amp': bool(self.s.get('amp')), 'soapy': str(self.s.get('soapy') or 'driver=lime'),
+                'dev': self.dev(), 'amp': bool(self.s.get('amp')), 'soapy': str(self.s.get('soapy') or SOAPY_LIME),
                 'offset': self.demod_offset()}
 
     # --- lists --------------------------------------------------------------------------------------------

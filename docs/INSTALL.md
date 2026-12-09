@@ -140,6 +140,13 @@ Chromium, xdotool, NetworkManager, BlueZ, PipeWire and `libjs-leaflet` (the maps
 On Debian and Kali most of these are packages of the same name (`rtl-433`, `direwolf`, `multimon-ng`,
 `libhamlib-utils` for Hamlib, `gnuradio`, `gr-osmosdr`, `python3-numpy`, `libjs-leaflet`).
 
+**The LimeSDR Micro.** It needs Lime Suite NG with LimeSDR Micro support, which so far is only in Lime's `develop`
+branch (merged on 7 December 2026, not yet in a release). Build it from https://github.com/myriadrf/LimeSuiteNG with
+its SoapySDR plug-in and its `limepcie` kernel module (installed through DKMS). Spectral asks SoapySDR for
+`driver=limesuiteng`. Debian's `limesuite` and `soapysdr-module-lms7` packages are the older Lime Suite: they do not
+know the Micro, though they still drive older LimeSDRs, and Spectral tries their `driver=lime` when no Lime Suite NG
+radio answers.
+
 **The Police site list.** Download the FCC's weekly private land mobile licence file (`l_LMpriv.zip` from
 `data.fcc.gov/download/pub/uls/complete/`), unpack it, and build the list:
 
