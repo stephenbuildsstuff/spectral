@@ -1,0 +1,106 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-phone-charge: how much power the kit offers an iPhone on its USB port.   v1 (Spectral, 17 Nov 2026)
+
+  status   the Apple device on USB, and whether the kit itself is on its charger
+  off      tell the phone the port gives no charging power (the USB tether keeps working)
+  on       the normal USB amount again (500 mA, as when it was plugged in)
+
+Apple's accessory power request: USB vendor request 0x40 to the device (the one Linux's apple-mfi-fastcharge driver
+and ipad_charge send), wValue = the port's power in mA (0, 100 or 500), wIndex = extra power in mA. Unplugging the
+phone also brings back the normal amount. Needs root (it opens the phone's USB device). Logs one line per change to
+/var/log/digitalis/phone-charge.log (no serial numbers). Asks the phone nothing else and sends nothing on any network.
+"""
+import ctypes
+import glob
+import os
+import sys
+import time
+
+LOG = '/var/log/digitalis/phone-charge.log'
+
+
+def phones():
+    """Apple phones/tablets on USB: [(sysfs name, product id, bus, address)]."""
+    res = []
+    for d in sorted(glob.glob('/sys/bus/usb/devices/*')):
+        try:
+            if open(d + '/idVendor').read().strip() != '05ac':
+                continue
+            pid = int(open(d + '/idProduct').read().strip(), 16)
+            if 0x1200 <= pid <= 0x12ff:
+                res.append((os.path.basename(d), pid, int(open(d + '/busnum').read()), int(open(d + '/devnum').read())))
+        except (OSError, ValueError):
+            continue
+    return res
+
+
+def on_mains():
+    for p in glob.glob('/sys/class/power_supply/*'):
+        try:
+            if open(p + '/type').read().strip() in ('Mains', 'USB') and open(p + '/online').read().strip() == '1':
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def request(pid, value, index):
+    lib = ctypes.CDLL('libusb-1.0.so.0')
+    lib.libusb_init.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    lib.libusb_open_device_with_vid_pid.restype = ctypes.c_void_p
+    lib.libusb_open_device_with_vid_pid.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16]
+    lib.libusb_control_transfer.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint16,
+                                            ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint]
+    lib.libusb_close.argtypes = [ctypes.c_void_p]
+    lib.libusb_exit.argtypes = [ctypes.c_void_p]
+    ctx = ctypes.c_void_p()
+    if lib.libusb_init(ctypes.byref(ctx)) != 0:
+        return 'libusb did not start'
+    try:
+        h = lib.libusb_open_device_with_vid_pid(ctx, 0x05ac, pid)
+        if not h:
+            return 'could not open the phone (root needed?)'
+        try:
+            r = lib.libusb_control_transfer(h, 0x40, 0x40, value, index, None, 0, 2000)
+        finally:
+            lib.libusb_close(h)
+        return 'ok' if r == 0 else 'the phone refused (libusb %d)' % r
+    finally:
+        lib.libusb_exit(ctx)
+
+
+def log(msg):
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, 'a') as f:
+            f.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), msg))
+    except OSError:
+        pass
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] not in ('status', 'off', 'on'):
+        print(__doc__)
+        return 2
+    ph = phones()
+    if a[0] == 'status':
+        print('phone on USB: %s; kit on its charger: %s' % (
+            ', '.join('%s (product %04x, address %d)' % (n, p, dv) for n, p, b, dv in ph) or 'none', 'yes' if on_mains() else 'no'))
+        return 0
+    if not ph:
+        print('no iPhone on USB')
+        return 1
+    value, index = (0, 0) if a[0] == 'off' else (500, 0)
+    rc = 0
+    for name, pid, bus, dev in ph:
+        res = request(pid, value, index)
+        log('%s: port power %d mA, extra %d mA, product %04x at %s: %s' % (a[0], value, index, pid, name, res))
+        print('%s: %s' % (a[0], res))
+        rc = rc or (0 if res == 'ok' else 1)
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main())

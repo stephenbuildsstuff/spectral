@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+import json, os, sys
+st = json.load(open(os.environ['STUBSTATE'])); a = ' '.join(sys.argv[1:])
+if a == '-4 -o addr show':
+    print('2: wlan0    inet 192.168.1.178/24 brd 192.168.1.255 scope global wlan0')
+    if st['active']:
+        print('9: bnep0    inet 172.20.10.14/28 brd 172.20.10.15 scope global dynamic bnep0')
+elif a == '-4 route show default dev bnep0' and st['active']:
+    print('default via 172.20.10.1 proto dhcp src 172.20.10.14 metric 700')

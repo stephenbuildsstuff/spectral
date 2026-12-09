@@ -1,0 +1,307 @@
+#!/usr/bin/python3 -u
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-phone-link: keeps the kit joined to the operator's iPhone over Bluetooth (job 362, 19 Nov 2026; job 396, 1 Dec 2026).
+
+Runs as a service (digi-phone-link.service, root). When the NetworkManager connection "iPhone Bluetooth" exists (the
+phone was paired in job 361) and is not up, it tries to bring it up. Once linked it sends one small ping to the phone
+every 30 s (iOS drops a third-party device after 90 s without traffic) and, if the phone stops answering for 2 minutes,
+takes the link down and joins again.
+
+A join that does not work is one of two quite different things, and job 396 tells them apart by how long it took:
+
+  * **the phone is not there** - away, or its Bluetooth off. The join sits for its full 20 s and times out. Nothing
+    happens on the air and nothing shows on screen, so it is cheap to keep asking: every 20 s at first, then less
+    often, at most every 2 minutes, which is how a phone coming back into range is picked up quickly.
+  * **the phone is there and will not tether** - Personal Hotspot off, or it refused. The link comes up and the phone
+    drops it within a second or two. Each of those is a Bluetooth connect and then a disconnect, which the desktop
+    announces on screen, so asking every 2 minutes all day is thirty notices an hour for something that cannot work.
+    These back off much further - 2 minutes, 5, 10, 30 - and then STOP: nothing is tried at all until something
+    changes, and the radar gets the radio to itself.
+
+What starts it trying again after it has stopped: `digi-phone-link --join` (at once), the phone turning up on Bluetooth
+by itself, the off switch being put on and taken off again, a restart - and, as a safety net, once every 6 hours. A
+join that works resets all of it. The last stop is remembered in /var/lib/digitalis/phone-link.json, so a reboot gets
+one try rather than the whole flurry again.
+
+It tells the radar's Bluetooth listener how the link is, in /run/digitalis/bt-link: "connecting" while it joins (the
+listener pauses its scanning, which otherwise starves the link), "linked" (the listener scans half the time), "idle".
+
+Off switch: /etc/digitalis/phone-link.off (present: it does nothing and leaves any link as it is). Its log,
+/var/log/digitalis/phone-link.log, and /run/digitalis/bt-link.why have states, times and reasons only: no addresses
+and no device names, which is also why the phone's address is read straight from the connection each time and never
+written down.
+
+  digi-phone-link            run (the service)
+  digi-phone-link --status   one line: the state, the link's address on the phone's network, and why it is waiting
+  digi-phone-link --join     try now, even if it had stopped trying (the service takes this up within a minute)
+"""
+import json, os, re, signal, subprocess, sys, time
+
+CON = 'iPhone Bluetooth'
+STATE = '/run/digitalis/bt-link'
+WHY = '/run/digitalis/bt-link.why'                       # a line for a person: why nothing is being tried
+JOIN = '/run/digitalis/bt-link.join'                     # --join leaves this: try now, start the ladders over
+MEMORY = '/var/lib/digitalis/phone-link.json'            # when it last stopped trying, so a reboot is not a flurry
+OFF = '/etc/digitalis/phone-link.off'
+LOG = '/var/log/digitalis/phone-link.log'
+BACKOFF = (20, 20, 30, 30, 60, 60, 120)                  # the phone is not there: seconds after the 1st, 2nd... try
+REFUSED = (120, 300, 600, 1800)                          # the phone is there and refuses: then it stops trying
+QUICK_SECS = 8.0                                         # a join that fails faster than this is a refusal
+GIVE_UP_LOOK = 60                                        # having stopped, look this often for a reason to try again
+GIVE_UP_RETRY = 6 * 3600                                 # ...and try anyway this often, in case nothing is noticed
+KEEPALIVE, MISSES = 30, 4
+
+
+def run(*cmd, timeout=30):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, str(e)
+
+
+def log(msg):
+    line = '%s %s' % (time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), msg)
+    print(line, flush=True)
+    try:
+        if os.path.exists(LOG) and os.path.getsize(LOG) > 1_000_000:
+            os.replace(LOG, LOG + '.1')
+        with open(LOG, 'a') as f:
+            f.write(line + '\n')
+    except OSError:
+        pass
+
+
+def _put(path, text):
+    """Write a small file atomically, or remove it when there is nothing to say."""
+    try:
+        if text:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + '.new', 'w') as f:
+                f.write(text if text.endswith('\n') else text + '\n')
+            os.replace(path + '.new', path)
+        elif os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+
+def set_state(v):
+    """Write the state for the radar's listener (atomically; rewritten each time, so its age tells it is current)."""
+    _put(STATE, v)
+
+
+def why(text=''):
+    """Say why nothing is being tried, for --status. Nothing to say: the file goes."""
+    _put(WHY, text)
+
+
+def remember(ts):
+    """Remember when it stopped trying (0 or None: forget - it is joining again)."""
+    _put(MEMORY, json.dumps({'gave_up_at': float(ts)}) if ts else '')
+
+
+def remembered():
+    """When it last stopped trying, or None."""
+    try:
+        with open(MEMORY) as f:
+            v = json.load(f).get('gave_up_at')
+        return float(v)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def exists():
+    rc, out = run('nmcli', '-t', '-f', 'NAME', 'connection', 'show')
+    return rc == 0 and CON in out.splitlines()
+
+
+def link():
+    """(interface, its IPv4 address, the phone's address) when the connection is up, else None."""
+    rc, out = run('nmcli', '-t', '-f', 'GENERAL.STATE', 'connection', 'show', CON)
+    if 'activated' not in out:
+        return None
+    rc, out = run('ip', '-4', '-o', 'addr', 'show')
+    m = re.search(r'\d+:\s+(bnep\d+)\s+inet\s+([\d.]+)/', out)
+    if not m:
+        return None
+    rc, r = run('ip', '-4', 'route', 'show', 'default', 'dev', m.group(1))
+    g = re.search(r'via (\S+)', r)
+    return m.group(1), m.group(2), (g.group(1) if g else None)
+
+
+def present():
+    """Is the paired phone connected over Bluetooth right now? None when it cannot be told.
+
+    The address comes from the connection and is used here and nowhere else: it is never logged or printed. This asks
+    bluetoothd what it already knows, so it puts nothing on the air and nothing on screen.
+    """
+    rc, out = run('nmcli', '-t', '-f', 'bluetooth.bdaddr', 'connection', 'show', CON, timeout=10)
+    m = re.search(r'((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})', out or '')
+    if not m:
+        return None
+    rc, out = run('bluetoothctl', 'info', m.group(1), timeout=10)
+    m = re.search(r'Connected:\s*(yes|no)', out or '')
+    return (m.group(1) == 'yes') if m else None
+
+
+class Keeper:
+    def __init__(self):
+        self.fails, self.misses, self.state = 0, 0, None
+        self.refused, self.gave_up, self.stopped_at = 0, False, 0.0
+        self.seen = None                                 # the phone's Bluetooth presence at the last look
+        self.off_said = False
+        ts = remembered()
+        if ts is not None and 0 <= time.time() - ts < GIVE_UP_RETRY:
+            # It stopped trying not long ago (this is a restart or a reboot). Give this run ONE try - the hotspot may
+            # be on now - and then stop again at the first refusal, rather than going through the whole flurry.
+            self.refused = len(REFUSED)
+
+    def note(self, state, msg=None):
+        if state != self.state and msg:
+            log(msg)
+        self.state = state
+        set_state(state)
+
+    def clear(self):
+        """Start the ladders over. Not the keepalive misses, which belong to a link that is up."""
+        self.fails, self.refused, self.gave_up = 0, 0, False
+        why('')
+
+    def resume_reason(self):
+        """Why it should try again now, having stopped. None: keep waiting."""
+        if os.path.exists(JOIN):
+            try:
+                os.remove(JOIN)
+            except OSError:
+                pass
+            return 'asked to'
+        here = present()
+        was, self.seen = self.seen, here
+        if here and was is False:
+            return 'the phone is on Bluetooth again'
+        if time.time() - self.stopped_at >= GIVE_UP_RETRY:
+            return '%d hours have passed' % (GIVE_UP_RETRY // 3600)
+        return None
+
+    def refusal(self):
+        """The phone was there and dropped the link at once. Back off hard, then stop trying."""
+        self.fails = 0
+        self.refused += 1
+        if self.refused == 1:
+            log('the phone is there but will not share its hotspot (Personal Hotspot off?): trying again, less often')
+        self.note('idle')
+        if self.refused > len(REFUSED):
+            self.gave_up, self.stopped_at = True, time.time()
+            self.seen = present()
+            remember(self.stopped_at)
+            log('stopped trying: the phone keeps refusing. "digi-phone-link --join" tries at once; it also tries by '
+                'itself every %d hours, or when the phone turns up on Bluetooth' % (GIVE_UP_RETRY // 3600))
+            why('stopped trying: the phone would not share its hotspot. "digi-phone-link --join" tries at once.')
+            return GIVE_UP_LOOK
+        return REFUSED[self.refused - 1]
+
+    def step(self):
+        """One look; returns the seconds to wait before the next."""
+        off = os.path.exists(OFF)
+        if off or not exists():
+            if off and not self.off_said:
+                log('off switch present: not joining')        # said even when the state was already idle
+            self.off_said = off
+            self.note('idle', None if off else 'no "%s" connection: nothing to join' % CON)
+            self.fails, self.refused, self.gave_up = 0, 0, False
+            why(('the off switch %s is on' % OFF) if off else ('there is no "%s" connection to join' % CON))
+            return 30
+        if self.off_said:
+            log('off switch gone: joining again')
+            self.off_said = False
+            self.clear()
+        lk = link()
+        if lk:
+            ifc, ip, gw = lk
+            self.note('linked', 'linked: %s %s' % (ifc, ip))
+            self.clear()
+            self.seen = True
+            remember(0)
+            if gw:
+                rc, _ = run('ping', '-n', '-q', '-c', '1', '-W', '3', '-I', ifc, gw, timeout=10)
+                self.misses = 0 if rc == 0 else self.misses + 1
+                if self.misses >= MISSES:
+                    log('the phone has not answered for %d s: joining again' % (MISSES * KEEPALIVE))
+                    run('nmcli', 'connection', 'down', CON, timeout=30)
+                    self.misses = 0
+                    self.note('idle')
+                    return 5
+            return KEEPALIVE
+        if self.gave_up:
+            reason = self.resume_reason()
+            if not reason:
+                self.note('idle')
+                return GIVE_UP_LOOK
+            log('trying again: %s' % reason)
+            self.clear()
+        self.note('connecting')
+        t0 = time.monotonic()
+        rc, out = run('nmcli', '--wait', '20', 'connection', 'up', CON, timeout=35)
+        quick = (time.monotonic() - t0) < QUICK_SECS
+        if rc == 0 and link():
+            self.clear()
+            self.misses, self.seen = 0, True
+            remember(0)
+            self.note('linked', 'joined the phone\'s hotspot')
+            return KEEPALIVE
+        if quick:
+            # Up and gone within a moment: the phone is there and will not tether. This is the one that shows on screen.
+            return self.refusal()
+        self.refused = 0
+        self.fails += 1
+        if self.fails == 1:
+            log('the phone is not there (away, or its Bluetooth off): trying again, less often')
+        self.note('idle')
+        return BACKOFF[min(self.fails - 1, len(BACKOFF) - 1)]
+
+
+def main(argv):
+    if '--status' in argv:
+        try:
+            st = open(STATE).read().strip()
+        except OSError:
+            st = 'no state (not running?)'
+        try:
+            waiting = open(WHY).read().strip()
+        except OSError:
+            waiting = ''
+        lk = link()
+        print('%s%s%s' % (st, ' (%s %s)' % (lk[0], lk[1]) if lk else '', ' - ' + waiting if waiting and not lk else ''))
+        return 0
+    if '--join' in argv:
+        _put(JOIN, 'join')
+        if not os.path.exists(JOIN):
+            print('could not ask it to join: %s cannot be written' % JOIN)
+            return 1
+        print('asked: it tries within %d s (sooner if it was already trying)' % GIVE_UP_LOOK)
+        return 0
+    k = Keeper()
+
+    def stop(*_):
+        set_state('idle')
+        log('stopped')
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    log('started')
+    if k.refused:
+        log('it had stopped trying: one try now, then it stops again unless the phone answers')
+    while True:
+        try:
+            wait = k.step()
+        except Exception as e:                             # never die on one odd answer; say so and carry on
+            log('a step failed: %s' % str(e)[:120])
+            set_state('idle')
+            wait = 30
+        time.sleep(wait)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

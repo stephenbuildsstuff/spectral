@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Spectral: the timezone follows the GPS (digi-tz-gps)
+After=gpsd.socket gpsd.service time-sync.target
+Wants=gpsd.socket
+
+[Service]
+Type=simple
+ExecStart=/opt/digitalis/tz/venv/bin/python3 /usr/local/sbin/digi-tz-gps
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

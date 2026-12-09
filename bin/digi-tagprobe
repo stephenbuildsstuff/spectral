@@ -1,0 +1,285 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-tagprobe: look at a separated tracker that is in your hand, and - only when told to - write to it.
+
+WHY THIS EXISTS. An AirTag speaks Apple's own MFi Find My Network Accessory Protocol, whose non-owner
+service UUID, characteristic and opcode are in no document we can cite. So fmtag.py leaves AIRTAG_SERVICE,
+AIRTAG_CHAR and AIRTAG_SOUND_START empty and refuses to beep one, rather than firing a guessed write at
+somebody's property. This is the tool that fills them in, by measuring a tag the operator owns and is
+holding - stephenbuildsstuff's rule of 1 December 2026: work it out rather than quote something unverifiable.
+
+TWO STEPS, AND THE ORDER MATTERS.
+
+    digi-tagprobe look        reads only. Finds the separated tag nearest the kit, connects, and prints
+                              every service and characteristic it exposes, with which ones could be a
+                              control point. Not one byte is written.
+    digi-tagprobe write       writes the short, named list of candidate opcodes from fmtag.CANDIDATES to
+                              the characteristic you name with --char, one at a time with a gap, stopping
+                              at the first one the tag accepts. Needs --char and --yes.
+    digi-tagprobe shot        both halves inside ONE connection, retried: connect, and the moment BlueZ
+                              resolves the tag's services, write to the control point before the tag hangs
+                              up. Needs --yes. This is the mode for an AirTag; see below for why.
+
+MEASURED, 2 December 2026, AND IT IS WHY `shot` EXISTS. An AirTag accepted one unpaired connection and
+served its whole GATT database (6 services, ~50 characteristics, one candidate control point). Every
+connection after that: Connect() returns, Connected goes true, ServicesResolved NEVER does, and the tag
+drops the link itself after about ten seconds. Five attempts over twenty minutes, including after clearing
+BlueZ's cached device object - and then the read-only `look` that had worked failed identically, which is
+what proves it is the tag's behaviour and not this tool's.
+
+So the two-step design is wrong for this tag. BlueZ's service discovery is losing a race against the tag's
+own hang-up, and whatever resolve we do win has to be SPENT on the write in that same connection rather
+than on a second `look`. That is all `shot` is: connect, wait only as long as the tag will hold still,
+write immediately if services came, otherwise drop it and try again. And it never clears BlueZ's cache,
+because a cached GATT database is exactly what makes the next write instant.
+
+IT WILL ONLY TOUCH A TAG THAT IS CLOSE, AND ONLY ONE. The tag has to be SEPARATED (the protocol's own
+requirement) and stronger than NEAR_DBM, because a separated tag at the edge of range is somebody else's
+lost property, not the one you are holding. And if TWO close ones are separated it refuses and asks which,
+rather than picking - guessing is how you end up writing to a stranger's. None of that is optional.
+
+NOTHING HERE WALKS A RANGE. fmtag.try_opcodes refuses more than MAX_PROBE opcodes and has no range form.
+Every write goes in the kit's transmit log, the same as any other emission.
+
+The radar's own listener and BlueZ cannot both have the radio, so stop the radar before running this.
+"""
+import argparse
+import sys
+import time
+
+sys.path.insert(0, '/usr/local/share/digi-radio')
+import fmtag as F                                                        # noqa: E402
+
+NEAR_DBM = -80           # a separated tag weaker than this is not the one in your hand
+SCAN_SECS = 25
+HOLD_SECS = 9            # how long to wait for services: the tag hangs up at ~10 s, so waiting 20 wastes a try
+SHOT_TRIES = 6           # a handful, then it reports rather than knocking all night
+SHOT_GAP = 8.0           # seconds between attempts
+MAX_CHARS = 4            # how many characteristics one shot may try: a named few, never everything it has
+
+
+def find(gatt, secs=SCAN_SECS, near=NEAR_DBM, want=''):
+    """The separated tracker in your hand, or a refusal saying exactly what was in range instead.
+
+    Three ways this says no, and each is the honest answer to a different situation: nothing separated at
+    all; the only separated tag too far away to be yours; or SEVERAL close separated tags, where guessing
+    which one is yours is not something this should do - name it.
+    """
+    end, sep, others = time.time() + secs, {}, {}
+    want = str(want or '').lower()
+    while time.time() < end:
+        for a, d in (gatt.seen() or {}).items():
+            r = F.read_advert(d.get('advert') or ())
+            if not r:
+                continue
+            rssi = d.get('rssi')
+            others[a] = (rssi, r['state'])
+            if r.get('separated') and rssi is not None:
+                if a not in sep or rssi > sep[a][0].get('rssi', -120):
+                    sep[a] = (d, r, rssi)
+        time.sleep(2)
+    heard = ', '.join('%s %s dBm %s' % (a[-5:], v[0], v[1])
+                      for a, v in sorted(others.items(), key=lambda x: -(x[1][0] or -120))[:8])
+    if want:
+        if want not in sep:
+            raise F.Refused('%s is not in range as a separated tag. %d trackers heard: %s'
+                            % (want, len(others), heard))
+        d, r, _ = sep[want]
+        return want, d, r
+    if not sep:
+        raise F.Refused('nothing in range says it is separated. %d trackers heard: %s' % (len(others), heard))
+    close = {a: v for a, v in sep.items() if v[2] >= near}
+    if not close:
+        best = max(sep.items(), key=lambda x: x[1][2])
+        raise F.Refused('the only separated tag in range is %s at %s dBm, too far to be the one in your '
+                        'hand - at that distance it is somebody else-s lost property, and this will not '
+                        'touch it. Bring the tag to the kit (stronger than %d dBm).'
+                        % (best[0][-5:], best[1][2], near))
+    if len(close) > 1:
+        raise F.Refused('%d separated tags are close enough to be yours (%s) - name the one you mean with '
+                        '--addr, because guessing is how you end up writing to somebody else-s.'
+                        % (len(close), ', '.join('%s %s dBm' % (a, v[2]) for a, v in
+                                                 sorted(close.items(), key=lambda x: -x[1][2]))))
+    a, (d, r, _) = next(iter(close.items()))
+    return a, d, r
+
+
+def control_points(gatt, addr, want=''):
+    """The characteristics on this tag that could be a non-owner control point, from what BlueZ has now.
+
+    `want` names them outright (from an earlier look) as one UUID or a comma-separated few, and each is
+    checked to be present rather than trusted. More than one is for a measured reason and not for
+    fishing: stephenbuildsstuff's AirTag exposes a write-only 7dfc9001 BESIDE the read/write/indicate 7dfc9003 on the
+    same service, and a command channel split from its response channel is a common control-point shape -
+    so trying both in the one connection the tag allows is worth more than guessing which.
+
+    With no `want` this insists on exactly ONE candidate: a vendor service, writable, able to answer. Two
+    candidates means a choice, and a choice is not something this should make while connected to somebody's
+    property - it says what it found and stops.
+    """
+    chars = {str(k).lower() for k in (gatt.chars(addr) or {})}
+    want = [w.strip().lower() for w in str(want or '').split(',') if w.strip()]
+    if want:
+        if len(want) > MAX_CHARS:
+            raise F.Refused('that is %d characteristics; one shot tries at most %d'
+                            % (len(want), MAX_CHARS))
+        missing = [w for w in want if w not in chars]
+        if missing:
+            raise F.Refused('it has no characteristic %s (BlueZ can see %d on it)'
+                            % (', '.join(missing), len(chars)))
+        return want
+    found = []
+    for su, sv in (gatt.tree(addr) or {}).items():
+        if F.short_uuid(su) in F.GENERIC:
+            continue
+        for cu, c in (sv.get('chars') or {}).items():
+            flags = [f.lower() for f in c.get('flags') or ()]
+            if any(f in F.WRITABLE for f in flags) and any(f in F.ANSWERS for f in flags):
+                found.append(cu)
+    if not found:
+        raise F.Refused('nothing on it is writable and able to answer, so there is no control point to use')
+    if len(found) > 1:
+        raise F.Refused('%d characteristics could be the control point (%s) - name the one you mean with '
+                        '--char, because picking one for you is not this tool-s call'
+                        % (len(found), ', '.join(sorted(found))))
+    return found
+
+
+def shot(gatt, addr, char='', tries=SHOT_TRIES, hold=HOLD_SECS, gap=SHOT_GAP, probe_gap=F.PROBE_GAP,
+         log=None, say=print, sleep=time.sleep):
+    """Connect, and spend the resolve on the WRITE in that same connection. Retried, then reported.
+
+    Returns (rows, attempts): `rows` is try_opcodes' answer, or None if no attempt ever got services.
+    AN ATTEMPT THAT DID NOT RESOLVE WRITES NOTHING, because there is nothing to write to - and that is the
+    whole discipline of this mode, so it is a test of its own.
+
+    There is deliberately no "use BlueZ's cached database instead" path. BlueZ discards the GATT database
+    for an UNPAIRED device when the link drops, which is precisely what the second `look` demonstrated: it
+    had the whole tree one minute and nothing the next. A fallback that cannot be relied on is worse than
+    none, because it would write on the strength of a cache that may be empty.
+    """
+    attempts = []
+    for i in range(1, int(tries) + 1):
+        try:
+            gatt.connect(addr, hold)
+        except F.Refused as exc:
+            attempts.append((i, 'no services: %s' % str(exc)[:70]))
+            say('  %d of %d: %s' % (i, tries, attempts[-1][1]))
+            try:                                # leave the link down, so the next Connect() is a fresh one
+                gatt.disconnect(addr)
+            except Exception:
+                pass
+            if i < int(tries):
+                sleep(gap)
+            continue
+        cps = control_points(gatt, addr, char)  # refuses rather than choosing, if there is a choice
+        say('  %d of %d: services came - writing now, in this same connection' % (i, tries))
+        attempts.append((i, 'resolved, wrote to %s' % ', '.join(c[:8] for c in cps)))
+        out = []
+        for cp in cps:                          # every named one, in the single connection the tag allows
+            say('    %s:' % cp)
+            out.append((cp, F.try_opcodes(gatt, addr, cp, gap=probe_gap, log=log)))
+            if any(r['ok'] and r['kind'] in ('response', 'completed') for r in out[-1][1]):
+                break                           # something accepted a payload: that is the answer
+        return out, attempts
+    return None, attempts
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description='Look at a separated tracker you are holding.')
+    ap.add_argument('mode', choices=('look', 'write', 'shot'))
+    ap.add_argument('--char', default='', help='the characteristic to write to (write and shot modes)')
+    ap.add_argument('--addr', default='', help='the tag, when more than one close one is separated')
+    ap.add_argument('--yes', action='store_true', help='required for write and shot modes')
+    ap.add_argument('--secs', type=int, default=SCAN_SECS)
+    ap.add_argument('--near', type=int, default=NEAR_DBM)
+    ap.add_argument('--tries', type=int, default=SHOT_TRIES, help='connection attempts (shot mode)')
+    ap.add_argument('--hold', type=float, default=HOLD_SECS,
+                    help='seconds to wait for services before giving up on an attempt (shot mode)')
+    ap.add_argument('--gap', type=float, default=SHOT_GAP, help='seconds between attempts (shot mode)')
+    ap.add_argument('--chars', default='',
+                    help='a comma-separated few characteristics to try in the one connection (shot mode, '
+                         'at most %d)' % MAX_CHARS)
+    a = ap.parse_args(argv)
+    gatt = F.DbusGatt()
+    gatt.start()
+    held = {'addr': ''}                         # so the link is dropped even when a mode leaves it up
+    try:
+        addr, dev, adv = find(gatt, a.secs, a.near, a.addr)
+        held['addr'] = addr
+        print('the tag: %s, %s dBm, %s, %s' % (addr, dev.get('rssi'), adv['proto'], F.words(adv)))
+        if a.mode == 'look':
+            d = F.describe(gatt, addr)
+            print('\n%d services:' % len(d['services']))
+            for s in d['services']:
+                print('  %s %s%s' % (s['uuid'], 'standard' if s['generic'] else 'VENDOR',
+                                     '' if s['primary'] else ' (secondary)'))
+                for c in s['chars']:
+                    print('      %s  %s' % (c['uuid'], ','.join(c['flags']) or 'no flags'))
+            print('\ncould be a control point (vendor service, writable, can answer): %d'
+                  % len(d['candidates']))
+            for c in d['candidates']:
+                print('  %s  on %s  [%s]%s' % (c['char'], c['service'][:8], ','.join(c['flags']),
+                                               '  <- the one the Apple/Google draft names' if c['known'] else ''))
+            if not d['candidates']:
+                print('  none. Either it exposes nothing writable while separated, or it wants something '
+                      'first.')
+            print('\nnothing was written. To try the candidate opcodes:'
+                  '\n  digi-tagprobe write --char <uuid> --yes')
+            return 0
+        if a.mode == 'shot':
+            if not a.yes:
+                print('shot mode needs --yes. This writes to the tag.', file=sys.stderr)
+                return 2
+            import txlib
+            print('\nup to %d connections, %gs for services on each, %gs between. It writes only on an '
+                  'attempt that resolves:' % (a.tries, a.hold, a.gap))
+            rows, tried = shot(gatt, addr, a.chars or a.char, a.tries, a.hold, a.gap, log=txlib.log)
+            if rows is None:
+                print('\n%d attempts, and the tag never served its services.' % len(tried))
+                print('Nothing was written - there was nothing to write to.')
+                print('This is the measured behaviour, not a fault here: it accepts the connection, holds it')
+                print('for about ten seconds, and never tells BlueZ what it has. Try a FRESH separation')
+                print('(let it rejoin its owner, then separate it again), or power-cycle the tag.')
+                return 1
+            print('')
+            for cp, rws in rows:
+                print('%s:' % cp)
+                for r in rws:
+                    print('  %-18s wire %-12s %-8s %s'
+                          % (r['name'], r['wire'], 'answered' if r['answered'] else
+                             'REFUSED' if r['refused'] else 'silent', r['reply'][:40]))
+                    print('      why: %s' % r['why'])
+                    if r.get('stop'):
+                        print('      %s' % r['stop'])
+            return 0
+        if not a.char:
+            print('write mode needs --char <uuid>: run "look" first and pick one', file=sys.stderr)
+            return 2
+        if not a.yes:
+            print('write mode needs --yes. This writes to the tag.', file=sys.stderr)
+            return 2
+        import txlib
+        print('\nwriting %d candidate opcodes, one at a time, stopping at the first it accepts:'
+              % len(F.CANDIDATES))
+        for r in F.try_opcodes(gatt, addr, a.char, log=txlib.log):
+            print('  0x%04X  %-8s  %-42s' % (r['op'], 'answered' if r['answered'] else 'silent',
+                                             r['reply'][:42]))
+            print('          why: %s' % r['why'])
+            if r.get('stop'):
+                print('          %s' % r['stop'])
+        return 0
+    except F.Refused as exc:
+        print('refused: %s' % exc, file=sys.stderr)
+        return 1
+    finally:
+        if held['addr']:                        # shot leaves the link open on purpose: let it go here
+            try:
+                gatt.disconnect(held['addr'])
+            except Exception:
+                pass
+        gatt.stop()
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

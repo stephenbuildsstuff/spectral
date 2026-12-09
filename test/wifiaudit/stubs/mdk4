@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# cloud test stand-in for mdk4: records argv, writes a little, sleeps so 'stop' has something to kill. No radio touched.
+echo "$(date +%s) mdk4 $*" >> "${DIGI_WA_RUN:-/tmp}/stub.log"
+[ "mdk4" = airodump-ng ] && : > "${DIGI_WA_RUN:-/tmp}/handshake-01.cap" 2>/dev/null
+sleep 30

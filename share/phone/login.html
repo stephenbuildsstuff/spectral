@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Spectral">
+<meta name="theme-color" content="#0b0b14">
+<link rel="apple-touch-icon" href="/phone/icon-180.png"><link rel="manifest" href="/phone/manifest.webmanifest">
+<title>Spectral · log in</title>
+<style>
+:root { color-scheme:dark; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { margin:0; min-height:100vh; padding:max(28px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
+       background:#0b0b14; color:#e6e6ff; font:17px/1.4 -apple-system, system-ui, sans-serif; }
+h1 { margin:0 0 4px; font-size:24px; letter-spacing:.06em; color:#05d9e8; }
+.bar { height:2px; margin:10px 0 22px; background:linear-gradient(90deg,#ff3da6,#a526ff,#5ae6f2); }
+p { margin:0 0 16px; color:#b9b9dc; }
+label { display:block; margin:0 0 4px; color:#9a9ac4; font-size:13px; letter-spacing:.03em; }
+button { width:100%; padding:16px; border:0; border-radius:12px; background:#05d9e8; color:#0b0b14; font:700 17px -apple-system, system-ui, sans-serif; touch-action:manipulation; }
+button:disabled { opacity:.45; }
+input { width:100%; margin:6px 0 14px; padding:14px; border:1px solid #3c3c64; border-radius:12px; background:#11111d; color:#fff;
+        font:600 20px ui-monospace, Menlo, monospace; letter-spacing:.04em; }
+input:focus { outline:none; border-color:#ff3da6; box-shadow:0 0 0 3px rgba(255,61,166,.35); }
+#form { display:none; }
+#msg { min-height:24px; margin-top:14px; color:#ff3da6; }
+#msg.ok { color:#5bf59a; }
+small { display:block; margin-top:26px; color:#6f6f99; font-size:13px; }
+</style></head><body>
+<h1>Spectral</h1>
+<div class="bar"></div>
+<div id="intro"><p>One moment…</p></div>
+<div id="form">
+  <p id="lead"></p>
+  <label for="pw" id="pwlab">Kit password</label>
+  <input id="pw" type="password" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div id="confirmwrap" style="display:none">
+    <label for="pw2">Type it again</label>
+    <input id="pw2" type="password" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  </div>
+  <button id="go" type="button">Log in</button>
+</div>
+<div id="msg"></div>
+<small id="foot">This device is paired but not yet unlocked. Log in once with the kit password; it stays unlocked on this device until the kit forgets it.</small>
+<small><a href="/cert" style="color:#5ae6f2">Seeing a “not private” warning? Install the kit's certificate.</a></small>
+<script>
+const $ = id => document.getElementById(id);
+let setup = false;
+function msg(t, ok) { $('msg').textContent = t || ''; $('msg').className = ok ? 'ok' : ''; }
+async function boot() {
+  try {
+    const j = await (await fetch('/login/state', {cache: 'no-store'})).json();
+    if (j.full) { location.replace('/'); return; }
+    $('intro').style.display = 'none'; $('form').style.display = 'block';
+    if (j.locked) { msg('Too many wrong tries. Wait ' + Math.ceil(j.locked / 60) + ' min, then reload.'); $('go').disabled = true; return; }
+    setup = !!j.setup;
+    if (setup) {
+      $('lead').textContent = 'No password is set on the kit yet. Create one now — it protects full access from this and any other device.';
+      $('pwlab').textContent = 'New kit password (8+ characters)';
+      $('confirmwrap').style.display = 'block';
+      $('go').textContent = 'Set password';
+      $('foot').textContent = 'You can also set or change it on the kit itself: sudo -u kali digi-phone-web --set-pass.';
+    } else {
+      $('lead').textContent = 'Enter the kit password to unlock full access on this device.';
+    }
+    $('pw').focus();
+  } catch (e) { $('intro').innerHTML = '<p>The kit does not answer: is this device still connected to it?</p>'; }
+}
+async function go() {
+  const pw = $('pw').value;
+  if (setup) {
+    if (pw.length < 8) { msg('Use at least 8 characters.'); return; }
+    if (pw !== $('pw2').value) { msg('The two do not match.'); return; }
+  } else if (!pw) { msg('Enter the password.'); return; }
+  $('go').disabled = true; msg('');
+  try {
+    const j = await (await fetch('/login', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({pw: pw, create: setup})})).json();
+    if (j.ok) { msg(setup ? 'Set. Opening Spectral…' : 'Unlocked. Opening Spectral…', true); setTimeout(() => location.replace('/'), 600); return; }
+    msg(j.msg || 'Not accepted.');
+    if (/wait \d+ min/.test(j.msg || '')) $('go').disabled = true;
+  } catch (e) { msg('The kit does not answer: is this device still connected to it?'); }
+  finally { if (!/wait \d+ min/.test($('msg').textContent)) $('go').disabled = false; }
+}
+$('go').onclick = go;
+$('pw2') && $('pw2').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter' && !setup) go(); });
+boot();
+</script>
+</body></html>

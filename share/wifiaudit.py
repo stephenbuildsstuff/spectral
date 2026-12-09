@@ -1,0 +1,362 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""wifiaudit: the root runner for the radio app's Wi-Fi audit (transmit) actions - targeted deauthentication, WPA
+handshake capture, Wifite, and mdk4 deauth/beacon floods. These are stock Kali tools; on this kit they are UNGATED for
+hand-use (the operator picks a target off the Wi-Fi scan on the kit screen). There is no signed-scope check here.
+
+What this module still does, because transmitting is destructive:
+  - one action at a time, time-capped (HARD_MAX_SECS, less if the caller asks), as a detached process group;
+  - every run written to the on-kit audit log (counts/lines stay on the kit; job output never prints BSSIDs/ESSIDs);
+  - Stop kills the whole descendant tree at once.
+
+Note on authorization: the kit does not gate these for the operator. The *assistant* does not operate these against
+real targets without the shop's signed go-ahead - that is a rule on the AI (process/paperwork), not kit software.
+"""
+import json
+import os
+import re
+import time
+
+# the paths the kit uses; tests override them with env so nothing has to be written under /etc or /run
+# The log lives in a ROOT-OWNED folder. It used to be under the kit user's home, and this runs as root: the user
+# could point the log's name at any file and root would append to it (review, 9 Dec 2026). See log().
+AUDIT = os.environ.get('DIGI_WA_AUDIT') or '/var/log/digitalis/wifi-audit.log'
+OUTDIRS = ('/home/kali/job/sniff', '/run/digi-wifi-audit')       # the two places the page server ever asks for
+
+
+def outdir_ok(d):
+    """Captures go to the job vault or to memory. The runner took any folder; as root, that is any folder at all.
+    (RUN is the second of the two unless a test has moved it; sudo does not pass a caller's environment on.)"""
+    return d in (None, '') or d in OUTDIRS or os.path.abspath(d) == os.path.abspath(RUN)
+RUN = os.environ.get('DIGI_WA_RUN') or '/run/digi-wifi-audit'          # state.json and pid while a run is on
+MON = os.environ.get('DIGI_WA_MON') or 'wlan0mon'                      # the monitor-mode interface
+ACTIONS = ('deauth', 'handshake', 'wifite', 'mdk4_deauth', 'mdk4_beacon')
+HARD_MAX_SECS = 900                                   # a run never lasts longer than this (an auto-stop; Stop ends it early)
+BSSID_RE = re.compile(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$')
+
+
+def norm_bssid(b):
+    return b.upper() if b and BSSID_RE.match(b.strip()) else None
+
+
+def plain(s, n=64):
+    """Text that is safe on one line of a log: no control characters, so nothing in it can start a new line."""
+    return re.sub(r'[\x00-\x1f\x7f]', '?', str(s if s is not None else ''))[:n]
+
+
+def check_essid(essid):
+    """A network name as the tools take it: 1 to 32 bytes with no control characters, else Denied."""
+    if essid in (None, ''):
+        return None
+    e = str(essid)
+    if not 1 <= len(e.encode('utf-8', 'replace')) <= 32 or re.search(r'[\x00-\x1f\x7f]', e):
+        raise Denied('a network name is 1 to 32 bytes with no control characters')
+    return e
+
+
+class Denied(Exception):
+    """A malformed request (e.g. a transmit action with no target); nothing runs."""
+
+
+def build_cmd(action, mon, bssid=None, essid=None, channel=None, client=None, secs=60, outdir=None):
+    """The argv for an action. Raises Denied on a bad shape so nothing malformed ever runs."""
+    b = norm_bssid(bssid or '')
+    secs = max(5, min(HARD_MAX_SECS, int(secs)))
+    try:
+        ch = int(channel) if channel not in (None, '') else None
+    except (TypeError, ValueError):
+        raise Denied('the channel is a number')
+    essid = check_essid(essid)
+    if not outdir_ok(outdir):
+        raise Denied('captures go to the job vault or to memory, nowhere else')
+    if action in ('deauth', 'handshake', 'wifite', 'mdk4_deauth') and not b:
+        raise Denied('a BSSID is required for %s' % action)
+    if action == 'deauth':
+        # a burst of deauth to one AP (optionally one client); `timeout` ends it.
+        # aireplay-ng has no channel option and refuses ("fixed channel: -1") on drivers that report -1
+        # (this kit's nexmon driver does when the monitor isn't pinned), so set the AP's channel first and
+        # pass --ignore-negative-one. `exec` so `timeout`'s signal reaches aireplay-ng, not the wrapper shell.
+        c = norm_bssid(client or '')
+        inner = ('iw dev %s set channel %d 2>/dev/null; ' % (mon, ch)) if ch else ''
+        inner += 'exec aireplay-ng --deauth 0 --ignore-negative-one -a %s%s %s' % (b, (' -c %s' % c) if c else '', mon)
+        return ['timeout', str(secs), 'sh', '-c', inner]
+    if action == 'handshake':
+        base = os.path.join(outdir or '.', 'handshake')
+        cmd = ['timeout', str(secs), 'airodump-ng', '--bssid', b, '-w', base, '--output-format', 'pcap']
+        if ch:
+            cmd += ['-c', str(ch)]
+        return cmd + [mon]
+    if action == 'wifite':
+        cmd = ['timeout', str(secs), 'wifite', '-i', mon, '--bssid', b, '--no-wps', '--kill']
+        if ch:
+            cmd += ['-c', str(ch)]
+        return cmd
+    if action == 'mdk4_deauth':
+        cmd = ['timeout', str(secs), 'mdk4', mon, 'd', '-B', b]
+        if ch:
+            cmd += ['-c', str(ch)]
+        return cmd
+    if action == 'mdk4_beacon':
+        # beacon flood fabricates APs; it has no target BSSID, just a name
+        cmd = ['timeout', str(secs), 'mdk4', mon, 'b', '-n', (essid or 'SPECTRAL-TEST')[:32]]
+        if ch:
+            cmd += ['-c', str(ch)]
+        return cmd
+    raise Denied('unknown action')
+
+
+def log(action, bssid=None, essid=None, secs=None, note='', path=AUDIT):
+    """Append one line to the audit log (kept on the kit; job output gives counts only, never this)."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        # O_NOFOLLOW: if the name is a symbolic link, fail rather than write wherever it points. plain(): the
+        # network name is the caller's text, and with a line break in it a caller could add a line of its own.
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, 'a', encoding='utf-8') as f:
+            f.write('%s\t%s\t%s\t%ss\t%s\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), plain(action, 24),
+                    norm_bssid(bssid or '') or plain(essid) or '-', secs if secs is not None else '-',
+                    plain(note)))
+    except OSError:
+        pass
+
+
+def audit_tail(n=12, path=AUDIT):
+    try:
+        return [l.rstrip('\n') for l in open(path, encoding='utf-8', errors='replace')][-n:]
+    except OSError:
+        return []
+
+
+# ---------------------------------------------------------------- the root helper (sudo -n digi-wifi-audit ...)
+# run as root by the page server after monitor mode is on. One time-capped action at a time; state in RUN.
+def _state_path():
+    return os.path.join(RUN, 'state.json')
+
+
+def read_state():
+    try:
+        s = json.load(open(_state_path(), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'state': 'idle'}
+    if s.get('state') == 'running':                       # the daemon may be gone without having written 'done'
+        pid = s.get('pid')
+        alive = False
+        try:
+            alive = pid and 'wifiaudit' in open('/proc/%d/cmdline' % pid, 'rb').read().decode('ascii', 'replace')
+        except (OSError, ValueError):
+            alive = False
+        if not alive:
+            s = dict(s, state='ended', ended=True)
+        elif s.get('secs') and time.time() > s.get('started', 0) + s['secs'] + 5:
+            s = dict(s, state='running', overrun=True)
+    return s
+
+
+def _write_state(s):
+    try:
+        os.makedirs(RUN, exist_ok=True)
+        with open(_state_path() + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(s, f)
+        os.replace(_state_path() + '.tmp', _state_path())
+    except OSError:
+        pass
+
+
+def status():
+    """How many seconds are left on the current run (0 when nothing is on)."""
+    s = read_state()
+    if s.get('state') != 'running':
+        return 0
+    return max(0, int(s.get('started', 0) + s.get('secs', 0) - time.time()))
+
+
+def _log_blob():
+    try:
+        return open(os.path.join(RUN, 'last.log'), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return ''
+
+
+def _progress(action, blob):
+    """One safe line on what a running action is doing - fixed phrases and counts only, never a BSSID or ESSID."""
+    low = blob.lower()
+    if action == 'deauth':
+        n = low.count('acks')
+        return ('sending deauth - %d bursts' % n) if n else 'sending deauth frames...'
+    if action == 'handshake':
+        return 'WPA handshake captured!' if 'wpa handshake' in low else 'listening for a handshake...'
+    if action == 'wifite':
+        if 'captured' in low or 'wpa handshake' in low:
+            return 'handshake captured'
+        return 'attacking...' if ('attacking' in low or 'deauth' in low) else 'scanning for the target...'
+    if action == 'mdk4_deauth':
+        return 'flooding deauth frames...'
+    if action == 'mdk4_beacon':
+        return 'broadcasting fake APs...'
+    return 'running...'
+
+
+def summarize(action, rc, secs, blob):
+    """A short, safe result for a finished run (no BSSID/ESSID)."""
+    low = blob.lower()
+    if rc == 127:
+        return 'the tool is not installed on this kit'
+    ran = rc in (0, 124)
+    if action == 'deauth':
+        return ('deauth transmitted for %ds' % secs) if ran else ('error - could not transmit (rc %s)' % rc)
+    if action == 'handshake':
+        if 'wpa handshake' in low:
+            return 'WPA handshake captured'
+        return ('listened %ds - no handshake (needs a client on the network)' % secs) if ran else ('error (rc %s)' % rc)
+    if action == 'wifite':
+        if 'captured' in low or 'wpa handshake' in low:
+            return 'handshake captured'
+        return 'ran - no handshake found (needs a client on the network)' if rc == 0 else ('error (rc %s)' % rc)
+    if action == 'mdk4_deauth':
+        return ('deauth flood ran for %ds' % secs) if ran else ('error (rc %s)' % rc)
+    if action == 'mdk4_beacon':
+        return ('beacon flood ran for %ds (fake APs broadcast)' % secs) if ran else ('error (rc %s)' % rc)
+    return 'done (rc %s)' % rc
+
+
+def detail():
+    """Status for the kit's audit screen: phase, seconds left and a safe progress note while running; the result
+    once a run finishes. No BSSID/ESSID (never put in the served state or job output)."""
+    s = read_state()
+    stt = s.get('state', 'idle')
+    out = {'state': stt, 'action': s.get('action')}
+    if stt == 'running':
+        out['left'] = max(0, int(s.get('started', 0) + s.get('secs', 0) - time.time()))
+        out['secs'] = s.get('secs')
+        out['note'] = _progress(s.get('action'), _log_blob())
+    elif stt in ('done', 'stopped', 'ended'):
+        out['rc'] = s.get('rc')
+        out['result'] = s.get('result') or ('stopped' if stt == 'stopped' else None)
+        out['ended'] = s.get('ended')
+    return out
+
+
+def _descendants(pid):
+    """pid and every process under it (timeout puts the tool in its own group, so a group kill isn't enough)."""
+    kids = {}
+    for e in os.listdir('/proc'):
+        if not e.isdigit():
+            continue
+        try:
+            fields = open('/proc/%s/stat' % e, 'rb').read().decode('ascii', 'replace').rsplit(')', 1)[1].split()
+            kids.setdefault(int(fields[1]), []).append(int(e))   # ppid -> [child pids]
+        except (OSError, ValueError, IndexError):
+            continue
+    out, stack = [], [pid]
+    while stack:
+        p = stack.pop()
+        out.append(p)
+        stack.extend(kids.get(p, []))
+    return out
+
+
+def stop():
+    """Stop any run at once: kill the daemon and every process under it. Returns what it stopped."""
+    import signal
+    s = read_state()
+    pid = s.get('pid')
+    killed = False
+    if s.get('state') == 'running' and pid:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            procs = _descendants(pid)
+            for p in procs:
+                try:
+                    os.kill(p, sig)
+                    killed = True
+                except OSError:
+                    pass
+            time.sleep(0.4)
+            try:
+                os.kill(pid, 0)                       # daemon still there? escalate to SIGKILL
+            except OSError:
+                break
+    if s.get('state') == 'running':
+        log(s.get('action'), s.get('bssid'), s.get('essid'), note='stopped')
+        _write_state(dict(s, state='stopped'))
+    return 'stopped %s' % s.get('action') if killed else 'nothing was running'
+
+
+def run_action(action, bssid=None, essid=None, client=None, channel=None, secs=60, outdir=None):
+    """Run one time-capped action as a detached process group. Returns (ok, message). Ungated: the caller (the kit
+    operator, through the page server) has already chosen the target; this shapes, caps, runs and logs it."""
+    if action not in ACTIONS:
+        return False, 'unknown action'
+    if status() > 0:
+        return False, 'an audit action is already running (stop it first)'
+    try:
+        secs = max(5, min(HARD_MAX_SECS, int(secs)))
+        argv = build_cmd(action, MON, bssid=bssid, essid=essid, channel=channel, client=client, secs=secs, outdir=outdir)
+    except Denied as exc:
+        return False, 'bad request: %s' % exc
+    if not os.path.exists('/sys/class/net/%s' % MON) and not os.environ.get('DIGI_WA_NOIFCHECK'):
+        return False, 'monitor mode (%s) is not up' % MON
+    msg = 'running %s against %s for %ds' % (action, norm_bssid(bssid or '') or essid, secs)
+    pid = os.fork()                                       # double-fork: the parent returns at once, the daemon runs on
+    if pid > 0:
+        os.waitpid(pid, 0)                                # reap the intermediate
+        time.sleep(0.5)                                   # let the daemon write 'running' before we answer
+        return True, msg
+    try:
+        if os.fork() > 0:
+            os._exit(0)                                   # the intermediate exits; the daemon re-parents to init
+        os.setsid()                                       # the daemon becomes its own session/group leader (pgid == pid),
+        import signal                                     # so 'stop' can killpg the whole tree (timeout, the tool, its children)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        dn = os.open(os.devnull, os.O_RDWR)               # detach stdio: survive the launcher's pipes closing
+        for fd in (0, 1, 2):
+            os.dup2(dn, fd)
+        os.makedirs(RUN, exist_ok=True)
+        _write_state({'state': 'running', 'action': action, 'bssid': norm_bssid(bssid or '') or None, 'essid': essid,
+                      'started': time.time(), 'secs': secs, 'pid': os.getpid()})
+        log(action, bssid, essid, secs, 'start')
+        import subprocess
+        rc = subprocess.call(argv, stdout=open(os.path.join(RUN, 'last.log'), 'w'), stderr=subprocess.STDOUT)
+        s = read_state()
+        if s.get('state') == 'running':                   # only our own run writes the ending (stop may have won)
+            result = summarize(action, rc, secs, _log_blob())
+            _write_state(dict(s, state='done', rc=rc, result=result, ended=time.time()))
+            log(action, bssid, essid, secs, 'done rc=%s' % rc)
+    except Exception:
+        pass
+    finally:
+        os._exit(0)
+
+
+def main(argv):
+    import argparse
+    p = argparse.ArgumentParser(prog='digi-wifi-audit', description='Wi-Fi audit (transmit) runner - lab / permission only')
+    sub = p.add_subparsers(dest='cmd')
+    r = sub.add_parser('run')
+    r.add_argument('--action', required=True)
+    r.add_argument('--bssid')
+    r.add_argument('--essid')
+    r.add_argument('--client')
+    r.add_argument('--channel')
+    r.add_argument('--secs', type=int, default=60)
+    r.add_argument('--outdir')
+    sub.add_parser('status')
+    sub.add_parser('stop')
+    sub.add_parser('state')
+    a = p.parse_args(argv)
+    if a.cmd == 'run':
+        ok, msg = run_action(a.action, bssid=a.bssid, essid=a.essid, client=a.client, channel=a.channel,
+                             secs=a.secs, outdir=a.outdir)
+        print(msg)
+        return 0 if ok else 3
+    if a.cmd == 'stop':
+        print(stop())
+        return 0
+    if a.cmd == 'state':
+        print(json.dumps(read_state()))
+        return 0
+    print('left %ds' % status())
+    return 0
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(main(sys.argv[1:]))

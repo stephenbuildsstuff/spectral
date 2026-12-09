@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): the presence listener's output for a made-up room with trackers in
+every state the screen has to tell apart.
+
+  * a tracker built to the Apple/Google open spec, SEPARATED (service data 0xFCB2, near-owner bit clear)
+  * the same kind of tracker WITH its owner (that bit set)
+  * an AirTag, SEPARATED (Apple type 0x12, the 25-byte form from PETS 2021 Table 2, battery "low")
+  * an Apple device near its owner (the 2-byte form measured on the kit, first byte 0x00)
+  * a desk lamp, which is not a tracker at all
+
+Every address, key and payload is invented. Nothing here was captured from a real device.
+"""
+import json
+import random
+import select
+import sys
+import time
+
+random.seed(3)
+UT = 0xFCB2
+
+
+def ad(*fields):
+    return ''.join(bytes([len(v) + 1, t]).hex() + v.hex() for t, v in fields)
+
+
+def ut(separated, network=0x11, payload=b'\xaa\xbb\xcc'):
+    return ad((0x01, b'\x06'), (0x16, bytes((UT & 0xFF, UT >> 8, network, 0 if separated else 1)) + payload))
+
+
+def find_my(separated, battery=2):
+    av = (bytes([battery << 6]) + bytes(range(22)) + bytes([0x03, 0x00])) if separated else bytes([0x00, 0x03])
+    e = (0xFF, bytes((0x4C, 0x00, 0x12, len(av))) + av)
+    # No flags element on the separated form, and that is not a shortcut: legacy advertising carries 31
+    # bytes of AD data in all, and the separated message fills every one of them (PETS 2021 Table 2, bytes
+    # 6 to 36), so there is no room for anything else. The near-owner form is short enough to carry flags.
+    return ad(e) if separated else ad((0x01, b'\x06'), e)
+
+
+ADS = [   # (address, address type, event type, kind for the list, name, advertising data, level)
+    ('c0:ff:ee:10:00:01', 1, 0, 'ble', '', ut(True), -58),
+    ('c0:ff:ee:10:00:02', 1, 0, 'ble', '', ut(False), -66),
+    ('d1:d2:d3:10:00:03', 1, 3, 'find-my', '', find_my(True, 2), -71),
+    ('d1:d2:d3:10:00:04', 1, 3, 'find-my', '', find_my(False), -63),
+    ('a4:c1:38:10:00:05', 0, 0, 'ble', 'Desk lamp', ad((0x09, b'Desk lamp')), -77),
+]
+
+
+def out(o):
+    sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n')
+    sys.stdout.flush()
+
+
+out({'k': 'info', 'n': 'listening (test stub: a room with trackers)'})
+while True:
+    r, _, _ = select.select([sys.stdin], [], [], 0.1)
+    if sys.stdin in r and not sys.stdin.readline():
+        break
+    for a, at, et, t, n, data, lvl in ADS:
+        if random.random() < 0.45:
+            out({'k': 'ble', 'a': a, 'r': lvl + random.randint(-2, 2), 'n': n, 't': t, 'at': at, 'e': et,
+                 'd': data})

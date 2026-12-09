@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Off the kit: stands in for the kit's digi-mesh (sudo). Meshtastic is the simulated meshtasticd "A" (its
+# pidfile stands in for the service); MeshCore is the radio app's engine (SIGUSR1 lets go of the radio).
+FLAG=/run/user/30033/digi-radio/mesh-mc.onair
+PIDF=/tmp/digi-test/mtA.pid
+start_mt() {
+  kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null && return 0
+  (LD_LIBRARY_PATH=/opt/digi-test/mtd/libs/usr/lib/x86_64-linux-gnu setsid /opt/digi-test/mtd/root/usr/bin/meshtasticd -s \
+     -c /opt/digi-test/mtd/sim/config.yaml -d /tmp/digi-test/nA -h 02:00:00:00:00:0a -p 4431 >> /tmp/digi-test/nA.log 2>&1 &
+   echo $! > $PIDF)
+  chmod 644 $PIDF; sleep 2
+}
+stop_mt() { P=$(cat $PIDF 2>/dev/null); [ -n "$P" ] && kill "$P" 2>/dev/null; rm -f $PIDF; }
+stop_mc() {
+  pkill -USR1 -u kali -f 'bin/python[0-9.]* /usr/local/share/digi-radio/meshd[.]py meshcore' 2>/dev/null
+  for i in $(seq 1 15); do [ -e $FLAG ] || { sleep 1; return 0; }; sleep 1; done
+  echo "MeshCore did not let go by itself"
+}
+case "${1:-status}" in
+  meshcore) [ -n "$(cat /tmp/digi-test/jobnet 2>/dev/null)" ] && { echo "digi-mesh: a customer job network is up ($(cat /tmp/digi-test/jobnet)): MeshCore stays off during jobs" >&2; exit 1; }
+            kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null && { stop_mt; echo "Meshtastic stopped (one mesh at a time)."; }
+            echo "The radio is free for MeshCore." ;;
+  meshtastic) stop_mc; start_mt; echo "Meshtastic: active" ;;
+  off) stop_mc; stop_mt; echo "MeshCore and Meshtastic off, LoRa rail off." ;;
+  status) echo "MeshCore:   $([ -e $FLAG ] && echo on || echo off)"; echo "Meshtastic: $(kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null && echo active || echo inactive)" ;;
+  *) echo "usage" >&2; exit 1 ;;
+esac

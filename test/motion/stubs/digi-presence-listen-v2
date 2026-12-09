@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): the presence listener v2's output for a made-up room. Like v1's stub (12 steady
+Bluetooth devices hopping between 3 channels a few dB apart, one Find My tag; walk or far in the scene file shakes some
+of them), but each device sends made-up advertising data of a known kind (Find My away/near, iPhone, AirPods,
+iBeacon, Eddystone URL and telemetry, Samsung phone, Tile, Microsoft, a band with services, Fast Pair, Ruuvi), with the
+address type and event type, and three made-up access points (asked with "wifi" or every 8 s) with the v2 fields.
+All addresses and payloads are invented for the test."""
+import json, random, select, sys, time
+random.seed(7)
+SCENE = '/tmp/claude-test/scene'
+FLAGS = '02011a'
+ADS = [   # (address, address type, event type, type for the list, name, advertising data hex)
+    ('d3:41:7a:00:00:01', 1, 3, 'find-my', '', '1eff4c0012191' + '0' + 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6' + '0277'),
+    ('5c:41:7a:00:00:02', 1, 0, 'apple', '', FLAGS + '020a0c' + '0aff4c0010051b1c3f8a2e'),
+    ('4a:41:7a:00:00:03', 1, 0, 'apple', '', '1eff4c000719011420557a0b0c00' + '00112233445566778899aabbccddeeff00'),
+    ('b8:27:eb:00:00:04', 0, 3, 'beacon', '', '020106' + '1aff4c000215' + 'f7826da64fa24e988024bc5b71e0893e' + '0001' + '0002' + 'c5'),
+    ('e2:41:7a:00:00:05', 1, 3, 'ble', '', '020106' + '0303aafe' + '1216aafe10eb03' + 'example'.encode().hex() + '07'),
+    ('e2:41:7a:00:00:06', 1, 3, 'ble', '', '020106' + '0303aafe' + '1116aafe20000bb8178000001234' + '0001e240'),
+    ('6b:41:7a:00:00:07', 1, 0, 'ble', 'Galaxy S24', FLAGS + '0dff7500420981021415032101' + '09' + '0b09' + 'Galaxy S24'.encode().hex()),
+    ('c4:41:7a:00:00:08', 1, 0, 'ble', '', FLAGS + '0303edfe' + '0b16edfe02009a3c819f4d1c'),
+    ('7e:41:7a:00:00:09', 1, 3, 'ble', '', '1eff060001092002' + '5a6b7c8d9eafb0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6'),
+    ('00:1b:66:00:00:0a', 0, 0, 'ble', 'Band 7', '020106' + '0319c100' + '05030d180f18' + '0709' + 'Band 7'.encode().hex()),
+    ('58:41:7a:00:00:0b', 1, 0, 'ble', '', FLAGS + '06162cfe0a0b0c' + '020af6'),
+    ('f6:41:7a:00:00:0c', 1, 3, 'ble', '', '020106' + '1bff9904' + '0512fc5394c37cffe8fff00410a4b6a2e5f6a1b2c3d4e5f6'),
+]
+APS = [   # made-up access points: (bssid, network, freq, x)
+    ('a0:04:60:00:00:01', 'TestNet', 2437, {'ch': '6', 'w': 20, 'bi': '100', 'cap': 'ESS Privacy ShortSlotTime (0x0411)', 'ls': 80,
+     'cc': 'US', 'std': ['HT'], 'sec': {'RSN': {'Version': '1', 'Group cipher': 'CCMP', 'Pairwise ciphers': 'CCMP', 'Authentication suites': 'PSK'}},
+     'wps': {'ver': '1.0', 'state': '2 (Configured)', 'maker': 'NETGEAR, Inc.', 'model': 'R7000', 'modelno': 'R7000', 'serial': '12345678', 'name': 'R7000'}}),
+    ('a2:04:60:00:00:02', 'TestNet-5G', 5805, {'ch': '161', 'w': 80, 'bi': '100', 'cap': 'ESS Privacy SpectrumMgmt (0x1111)', 'ls': 120,
+     'std': ['HT', 'VHT', 'HE'], 'sta': '3', 'util': '40', 'sec': {'RSN': {'Version': '1', 'Group cipher': 'CCMP', 'Pairwise ciphers': 'CCMP', 'Authentication suites': 'PSK SAE'}}}),
+    ('a4:04:60:00:00:03', 'Cafe Guest', 5180, {'ch': '36', 'w': 40, 'bi': '100', 'cap': 'ESS ShortSlotTime (0x0401)', 'ls': 300, 'std': ['HT', 'VHT']}),
+]
+devs = [(a, random.uniform(-80, -55), [random.uniform(-3, 3) for _ in range(3)]) for a, *_ in ADS[1:]]
+def out(o):
+    sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n'); sys.stdout.flush()
+out({'k': 'info', 'n': 'listening (test stub v2)'})
+nextw = 0
+while True:
+    r, _, _ = select.select([sys.stdin], [], [], 0.1)
+    if sys.stdin in r:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        if line.strip() == 'wifi':
+            nextw = 0
+    try:
+        scene = open(SCENE).read().strip()
+    except OSError:
+        scene = 'still'
+    for i, (a, d, offs) in enumerate(devs):
+        if random.random() < 0.4:
+            v = d + random.choice(offs) + random.gauss(0, 1.0)
+            if (scene == 'walk' and i % 3 == 0) or (scene == 'far' and i % 2 == 0):
+                v += random.gauss(0, 5)
+            _, at, et, t, n, data = ADS[i + 1]
+            out({'k': 'ble', 'a': a, 'r': round(v), 'n': n, 't': t, 'at': at, 'e': et, 'd': data})
+    if random.random() < 0.3:
+        a, at, et, t, n, data = ADS[0]
+        out({'k': 'ble', 'a': a, 'r': -64 + random.randint(-3, 3), 'n': n, 't': t, 'at': at, 'e': et, 'd': data})
+    if time.time() >= nextw:
+        for b, n, f, x in APS:
+            out({'k': 'wifi', 'a': b, 'r': -50 - 8 * APS.index((b, n, f, x)) + random.randint(-2, 2), 'n': n, 'f': f, 'x': x})
+        nextw = time.time() + 8

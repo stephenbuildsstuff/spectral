@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Spectral in a browser on another device ("Web Access", jobs 363, 367): HTTPS with the kit's own certificate on the two
+# adapters chosen in the kit's Settings (by default the wired Ethernet and the phone link; Wi-Fi only if it is picked).
+# It follows the links' addresses. Spectral itself is served only while Web Access is open in Settings; while it is
+# closed the port answers with an "off" page. Pairing puts a code on the kit's own screen.
+# Off for good: sudo systemctl disable --now digi-phone-web
+[Unit]
+Description=Spectral Web Access: Spectral in a browser on the chosen adapters
+After=network.target digi-phone-link.service
+
+[Service]
+Type=simple
+User=kali
+Group=kali
+ExecStart=/usr/local/sbin/digi-phone-web
+Restart=always
+RestartSec=5
+RuntimeDirectory=digitalis-phone
+RuntimeDirectoryMode=0755
+StateDirectory=digitalis-phone
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/digitalis-phone /run/digitalis-phone
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# stand-in for gpspipe: a receiver with no fix that hears a few weak satellites (synthetic)
+import sys, time, json
+def ck(b):
+    x = 0
+    for c in b: x ^= ord(c)
+    return '$%s*%02X' % (b, x)
+a = sys.argv[1:]
+n = int(a[a.index('-n') + 1]) if '-n' in a else 10**9
+out = []
+hdr = [{'class': 'VERSION', 'release': '3.27.5'}, {'class': 'DEVICES', 'devices': [{'class': 'DEVICE', 'path': '/dev/ttyS0', 'driver': 'NMEA0183', 'activated': '2026-11-17T04:00:00.000Z', 'bps': 9600, 'parity': 'N', 'stopbits': 1}]}, {'class': 'WATCH', 'enable': True, 'json': True}]
+k = 0
+def emit(s):
+    global k
+    print(s, flush=True); k += 1
+    if k >= n: sys.exit(0)
+for h in hdr: emit(json.dumps(h))
+i = 0
+while True:
+    if '-r' in a:
+        emit(ck('GPGSV,2,1,07,02,40,100,22,05,20,200,,12,60,300,18,15,10,050,'))
+        emit(ck('GPGSV,2,2,07,18,30,150,,24,15,250,,29,70,010,25'))
+        emit(ck('GLGSV,1,1,02,70,30,100,,71,40,200,'))
+        emit(ck('GNGSA,A,1,,,,,,,,,,,,,,,'))
+        emit(ck('GNGGA,045000.00,,,,,0,00,99.99,,,,,,'))
+        emit(ck('GNRMC,045000.00,V,,,,,,,171126,,,N'))
+        emit(ck('GPTXT,01,01,01,ANTENNA OK'))
+    else:
+        emit(json.dumps({'class': 'TPV', 'mode': 1, 'time': '2026-11-17T04:50:%02d.000Z' % (i % 60)}))
+        emit(json.dumps({'class': 'SKY', 'satellites': [{'gnssid': 0, 'svid': 2, 'ss': 22, 'used': False}, {'gnssid': 0, 'svid': 12, 'ss': 18, 'used': False}, {'gnssid': 0, 'svid': 29, 'ss': 25, 'used': False}, {'gnssid': 6, 'svid': 70, 'ss': 0, 'used': False}]}))
+    i += 1
+    time.sleep(1)

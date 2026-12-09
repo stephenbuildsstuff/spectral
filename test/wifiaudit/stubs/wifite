@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# cloud test stand-in for wifite: records argv, writes a little, sleeps so 'stop' has something to kill. No radio touched.
+echo "$(date +%s) wifite $*" >> "${DIGI_WA_RUN:-/tmp}/stub.log"
+[ "wifite" = airodump-ng ] && : > "${DIGI_WA_RUN:-/tmp}/handshake-01.cap" 2>/dev/null
+sleep 30

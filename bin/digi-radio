@@ -1,0 +1,1493 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-radio: the uConsole's radio tools, receive only.   (Spectral, the radio app: v2 16 Nov 2026)
+
+  digi-radio open              show or hide the radio app (the Select key): listening, the general scan, the AirTag
+                               radar, P25 calls, aircraft, sensors, APRS, mesh, Wi-Fi and the kit's power, one window
+                               run by the D-pad (A opens, B goes back, Y stops the radio)
+  digi-radio open SCREEN       show the radio app on one screen, e.g. police (P25 sites and analog channels near the
+                               kit, from the GPS), listen, mesh, adsb, ais
+  digi-radio listen            the app's own receiver, where it stopped (the Lists panel has the favorites and bands)
+  digi-radio listen group G [n] the receiver on item n of a favorites group or band (fm amb noaa air marine cb frs murs ps)
+  digi-radio listen [band [n]] the same, the form before the receiver v2
+                               (counted from 0); the D-pad steps channels, the app scans and opens the squelch itself
+  digi-radio listen tune MHz [mode]  the receiver on any frequency, 0.5 to 1766 MHz (wfm nfm am usb lsb cw dsb raw)
+  digi-radio quiet             stop whatever is using the radio and keep the radio window
+  digi-radio 101.1             FM broadcast in SDR++ (wide FM)
+  digi-radio 162.55 nfm        narrow FM in SDR++, e.g. NOAA weather radio
+  digi-radio 121.5 am          AM in SDR++, e.g. aviation
+  digi-radio cb [1-40] [mode]  a CB channel in SDR++ (19 and AM unless given); all 40 channels marked on the waterfall
+  digi-radio frs [1-22] [mode] an FRS walkie-talkie channel in SDR++ (1 and NFM unless given); all 22 marked
+  digi-radio p25 cc MHz,MHz,... [demod] [name]   OP25 on any P25 site: the frequencies are its control-channel list
+                               (the Police screen lists the sites near the kit and starts them); demod cqpsk (default)
+                               or fsk4. Encrypted talkgroups are skipped, never decoded
+  digi-radio dv MHz [name]     OP25 parked on ONE digital voice channel (DMR): a call that says it is clear is
+                               played, one timeslot at a time; one that says it is encrypted is skipped and
+                               labelled, never decoded. No key of any kind is ever configured. The Police screen
+                               lists the DMR licences near the kit and starts them
+  digi-radio adsb              aircraft on a map (ADS-B, 1090 MHz)
+  digi-radio ais               ships, buoys and coast stations on a map (AIS, 161.975 and 162.025 MHz; AIS-catcher)
+  digi-radio sat "NAME|HZ|SECS|PIPELINE|PASSID"   record a weather satellite pass with SatDump into
+                               ~/Pictures/Satellites/PASSID (the Satellites screen does this at the pass)
+  digi-radio sensors [MHz]     weather stations and other sensors (rtl_433, 433.92 MHz unless given: 315, 915)
+  digi-radio remotes [MHz]     gate remotes, key fobs and call buttons: what encoder is behind one, and whether its
+                               code is fixed (replayable) or rolling (rtl_433's pulse analyzer; 433.92 MHz unless
+                               given: 315, 390, 868.3, 915). Receive only
+  digi-radio aprs              APRS stations on a map (Direwolf, 144.39 MHz)
+  digi-radio survey            scan everything nearby: 15 radio bands, Wi-Fi, Bluetooth and Meshtastic, until stopped
+  digi-radio status            what is using the radio now
+  digi-radio stop              stop whatever is using the radio and close the radio window
+
+SDR++ modes: wfm nfm am usb lsb cw dsb raw. Without a mode: 87.5-108 MHz wfm, 108-137 MHz am, otherwise nfm.
+Nothing here transmits, and the AIO SDR cannot: CB is listening only (CB transmitters must be FCC-certified radios).
+SDR++ opens with its Scanner panel switched on: it steps from Start to Stop and stops on anything above Level.
+The radio app is one page served on 127.0.0.1:8090 (radio_hub.py), so only this kit can open it; it takes commands
+only with a token it puts in its own page. The decoders open no network ports. The scan keeps results in memory only; Wi-Fi networks are named only
+if this kit has them saved, and Bluetooth devices are counted, never named. The AIO radio tunes about 24 to
+1766 MHz and only one program can use it at a time, so starting a tool stops the others.
+"""
+import csv, json, os, pwd, re, socket, subprocess, sys, threading, time
+
+USER = 'kali'
+PORT = 8090
+URL = 'http://127.0.0.1:%d/' % PORT
+SHARE = '/usr/local/share/digi-radio'            # index.html and direwolf-rx.conf
+LEAFLET = '/usr/share/javascript/leaflet'        # Debian package libjs-leaflet
+MODES = {'nfm': 0, 'wfm': 1, 'am': 2, 'dsb': 3, 'usb': 4, 'cw': 5, 'lsb': 6, 'raw': 7}
+SDR_PROGRAMS = ('rtl_fm', 'rtl_433', 'rtl_power', 'rtl_tcp', 'readsb', 'direwolf', 'AIS-catcher', 'satdump')
+TOOL_PROGRAM = {'adsb': 'readsb', 'sensors': 'rtl_433', 'aprs': 'direwolf', 'fm': 'sdrpp', 'survey': 'digi-survey',
+                'ais': 'AIS-catcher', 'sat': 'satdump', 'remotes': 'rtl_433'}
+SAT_DIR = os.path.expanduser('~/Pictures/Satellites')      # SatDump's recordings and pictures (this kit only)
+SAT_NAMES = ('Meteor-M2 4', 'Meteor-M2 3')
+# SDR++ keeps the RTL gain as one of the tuner's own values and stops if it is not one of them, so the
+# helper leaves the gain at 0 and lets the tuner's automatic gain work (good for broadcast FM).
+OFFSET = 250000.0                    # tune the VFO 250 kHz from the centre, away from the DC spike
+UI_SCALE = 1.0                       # SDR++ 1.1.0 takes only whole zoom steps (1.0, 2.0); 2.0 is too big for 1280x720
+APRS_HZ = 144390000                  # North American APRS
+BROWSER_DIR = '.local/share/digi-radio/chromium'   # own browser profile for the radio window
+# CB Radio Service channels, 47 CFR 95.963 (MHz; note 23 sits above 24 and 25). Channel 9 is for emergencies and
+# traveler assistance only (95.931); 19 is the highway channel by custom.
+CB = {1: 26.965, 2: 26.975, 3: 26.985, 4: 27.005, 5: 27.015, 6: 27.025, 7: 27.035, 8: 27.055, 9: 27.065,
+      10: 27.075, 11: 27.085, 12: 27.105, 13: 27.115, 14: 27.125, 15: 27.135, 16: 27.155, 17: 27.165,
+      18: 27.175, 19: 27.185, 20: 27.205, 21: 27.215, 22: 27.225, 23: 27.255, 24: 27.235, 25: 27.245,
+      26: 27.265, 27: 27.275, 28: 27.285, 29: 27.295, 30: 27.305, 31: 27.315, 32: 27.325, 33: 27.335,
+      34: 27.345, 35: 27.355, 36: 27.365, 37: 27.375, 38: 27.385, 39: 27.395, 40: 27.405}
+CB_NOTE = {9: 'emergency', 19: 'highway'}
+CB_LIST = 'CB channels'              # the SDR++ Frequency Manager lists the helper writes
+# FRS walkie-talkie channels, 47 CFR 95.563 (MHz). 1-7 and 15-22 are shared with GMRS.
+FRS = {1: 462.5625, 2: 462.5875, 3: 462.6125, 4: 462.6375, 5: 462.6625, 6: 462.6875, 7: 462.7125,
+       8: 467.5625, 9: 467.5875, 10: 467.6125, 11: 467.6375, 12: 467.6625, 13: 467.6875, 14: 467.7125,
+       15: 462.5500, 16: 462.5750, 17: 462.6000, 18: 462.6250, 19: 462.6500, 20: 462.6750, 21: 462.7000,
+       22: 462.7250}
+FRS_LIST = 'Walkie-talkies (FRS)'
+OLD_SDRPP_LISTS = ('Fire and EMS (VHF)',)        # SDR++ bookmark lists tied to one place, removed when seen (job 347)
+# OP25 (boatbod/op25, built in /opt/digitalis/op25) for P25 trunked systems. The control channels come from the Police
+# screen's list (FCC licences near the kit, from the GPS); nothing here is tied to one place. OP25 follows calls with
+# the one SDR by retuning; crypt_behavior 2 skips encrypted calls, and no keys are ever configured. Its web page
+# listens on 127.0.0.1 only, like the radio page.
+OP25_APPS = '/opt/digitalis/op25/src/op25/gr-op25_repeater/apps'
+OP25_TAGS = '/opt/digitalis/op25/tags.tsv'           # talkgroup names (ID, tab, name)
+OP25_PORT = 8080
+# One DMR channel ("dv"): the same OP25, parked on one frequency, with Spectral's own module loaded where a trunking
+# one would go. That module (share/dv/tk_digidmr.py, with dmrgate.py beside it) closes both timeslots before OP25 has
+# framed anything and opens one only while its call says it is clear; the two files are the only part of Spectral that
+# runs inside OP25's process. OP25's page is not started, and neither of its key settings (bp_key, crypt_keys) is set.
+DV_DIR = os.path.join(SHARE, 'dv')
+DV_AUDIO = 23456                                     # the same port P25 uses: one OP25 at a time, one player
+# The general scan's bands: name, from MHz, to MHz, bin kHz, gain; rtl_power sweeps each for about a second.
+# From 420 MHz up a weak comb of signals every ~837 kHz shows at high gain
+# (seen at the shop; most likely the kit's own electronics) plus clock harmonics, so those bands are swept at gain 0:
+# there the scan shows strong, nearby transmitters only, which is what it is for.
+SURVEY_BANDS = [('CB', 26.96, 27.41, 5, '40'), ('10 m ham', 28.0, 29.7, 10, '40'), ('6 m ham', 50.0, 54.0, 10, '40'),
+                ('FM broadcast', 88.0, 108.0, 100, '40'), ('Aviation', 118.0, 137.0, 25, '40'),
+                ('2 m ham', 144.0, 148.0, 12.5, '40'), ('VHF business, marine, weather', 150.8, 174.0, 12.5, '40'),
+                ('1.25 m ham', 222.0, 225.0, 12.5, '40'), ('315 MHz devices', 314.0, 316.0, 25, '40'),
+                ('70 cm ham, 433 MHz devices', 420.0, 450.0, 25, '0'),
+                ('UHF business, walkie-talkies', 450.0, 470.0, 12.5, '0'),
+                ('TV band, wireless mics', 470.0, 608.0, 50, '0'), ('Cellular, 800 MHz radio', 698.0, 894.0, 200, '0'),
+                ('915 MHz devices', 902.0, 928.0, 50, '0'), ('Aircraft (ADS-B)', 1088.0, 1092.0, 50, '40')]
+SURVEY_OVER = 10.0                   # dB over the band's floor that counts as a transmission
+NOAA = (162.400, 162.425, 162.450, 162.475, 162.500, 162.525, 162.550)
+MURS = {1: 151.820, 2: 151.880, 3: 151.940, 4: 154.570, 5: 154.600}
+
+
+def as_user():
+    """The desktop user's account and environment: display, sound and session bus."""
+    pw = pwd.getpwnam(USER)
+    rt = '/run/user/%d' % pw.pw_uid
+    env = {'HOME': pw.pw_dir, 'USER': USER, 'LOGNAME': USER, 'DISPLAY': ':0', 'XDG_RUNTIME_DIR': rt,
+           'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/bus' % rt, 'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
+           'DIGI_RADIO_ROOT_DONE': '1'}
+    return pw, env
+
+
+def run(*cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def have(prog):
+    return any(os.access(os.path.join(p, prog), os.X_OK) for p in os.environ.get('PATH', '/usr/bin').split(':'))
+
+
+def rtdir():
+    """Working files live in the user's runtime folder (memory only, gone at logout)."""
+    d = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/run/user/%d' % os.getuid(), 'digi-radio')
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+def say(msg, popup=False):
+    print(msg)
+    if popup and not sys.stdout.isatty() and os.environ.get('DISPLAY') and have('notify-send'):
+        run('notify-send', '-a', 'Spectral', 'Spectral', msg)
+
+
+def set_mode(mode, detail=''):
+    p = os.path.join(rtdir(), 'mode.json')
+    with open(p + '.tmp', 'w') as f:
+        json.dump({'mode': mode, 'detail': detail, 'since': time.time()}, f)
+    os.replace(p + '.tmp', p)
+
+
+def running_programs():
+    names = set()
+    for pid in os.listdir('/proc'):
+        if pid.isdigit():
+            try:
+                with open('/proc/%s/comm' % pid) as f:
+                    names.add(f.read().strip())
+            except OSError:
+                pass
+    found = names & set(SDR_PROGRAMS + ('sdrpp',))
+    if pid_alive(os.path.join(rtdir(), 'survey.pid'), '_survey'):
+        found.add('digi-survey')
+    if pid_alive(os.path.join(rtdir(), 'listen.pid'), 'digi-listen'):
+        found.add('digi-listen')
+    if op25_pids():
+        found.add('op25')
+    return sorted(found)
+
+
+def op25_pids():
+    pids = []
+    for pid in os.listdir('/proc'):
+        if pid.isdigit():
+            try:
+                if b'multi_rx.py' in open('/proc/%s/cmdline' % pid, 'rb').read():
+                    pids.append(int(pid))
+            except OSError:
+                pass
+    return pids
+
+
+def pid_alive(pidfile, marker):
+    try:
+        pid = int(open(pidfile).read())
+        return marker in open('/proc/%d/cmdline' % pid).read() and pid
+    except (OSError, ValueError):
+        return False
+
+
+def stop_sdr_users(as_root):
+    lpid = os.path.join(rtdir(), 'listen.pid')
+    pid = pid_alive(lpid, 'digi-listen')
+    if pid:                                   # the app's own receiver closes its flowgraph and lets go of the SDR
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+        for _ in range(40):
+            if not pid_alive(lpid, 'digi-listen'):
+                break
+            time.sleep(0.1)
+        else:
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+    pid = pid_alive(os.path.join(rtdir(), 'survey.pid'), '_survey')
+    if pid:                                   # the general scan first, or it would start rtl_power again
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+        time.sleep(0.5)
+    for name in SDR_PROGRAMS:
+        run('pkill', '-x', name)
+    for pid in op25_pids():
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+    for _ in range(25):
+        if not op25_pids():
+            break
+        time.sleep(0.2)
+    for pid in op25_pids():
+        try:
+            os.kill(pid, 9)
+        except OSError:
+            pass
+    if as_root:
+        run('systemctl', 'stop', 'readsb')
+    elif run('systemctl', 'is-active', 'readsb').stdout.strip() == 'active':
+        say('note: the readsb service holds the SDR; stop it with: sudo systemctl stop readsb')
+    if run('pgrep', '-x', 'sdrpp').returncode == 0:
+        run('pkill', '-TERM', '-x', 'sdrpp')
+        for _ in range(25):
+            if run('pgrep', '-x', 'sdrpp').returncode != 0:
+                break
+            time.sleep(0.2)
+        run('pkill', '-KILL', '-x', 'sdrpp')
+    for _ in range(25):                       # wait until the USB device is free again
+        if not set(running_programs()) & set(SDR_PROGRAMS + ('op25', 'digi-listen')):
+            break
+        time.sleep(0.2)
+    else:                                     # one stuck on a hung SDR ignores TERM (rtl_power, 16 November)
+        for name in SDR_PROGRAMS:
+            run('pkill', '-KILL', '-x', name)
+        time.sleep(0.5)
+
+
+def sdr_streams():
+    """True when the SDR hands over samples: half a second of them, into nothing. After many rtl_power runs the
+    dongle can hang, open but sending nothing (13 and 16 November); only switching its power off and on helps."""
+    if not have('rtl_sdr'):
+        return True
+    try:
+        return subprocess.run(['rtl_sdr', '-f', '100000000', '-s', '1024000', '-n', '512000', '/dev/null'],
+                              capture_output=True, timeout=6).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def sdr_cycle():
+    run('pkill', '-KILL', '-x', 'rtl_power')
+    run('/usr/local/bin/aiov2_ctl', 'SDR', 'off')
+    time.sleep(3)
+    run('/usr/local/bin/aiov2_ctl', 'SDR', 'on')
+    time.sleep(4)
+
+
+def sdr_power_on():
+    out = run('pinctrl', 'get', '7').stdout
+    if ' hi' not in out:
+        run('/usr/local/bin/aiov2_ctl', 'SDR', 'on')
+        time.sleep(3)
+    if run('lsusb').stdout.count('0bda:2838') == 0:
+        return False
+    if sdr_streams():
+        return True
+    say('The SDR sent no samples (it hangs now and then): switching it off and on.', popup=True)
+    sdr_cycle()
+    return run('lsusb').stdout.count('0bda:2838') > 0 and sdr_streams()
+
+
+def spawn(cmd, log, env):
+    with open(log, 'w') as f:
+        return subprocess.Popen(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                start_new_session=True, cwd=env['HOME'])
+
+
+# ---------------------------------------------------------------- SDR++ (FM, AM, ...)
+
+def mhz_text(mhz):
+    return ('%.4f' % mhz).rstrip('0').rstrip('.')
+
+
+def band_bookmarks(cdir, select):
+    """The CB and FRS channels as SDR++ Frequency Manager lists, shown on the waterfall: click one."""
+    p = os.path.join(cdir, 'frequency_manager_config.json')
+    try:
+        j = json.load(open(p))
+    except (OSError, ValueError):
+        j = {'selectedList': 'General', 'bookmarkDisplayMode': 1,
+             'lists': {'General': {'showOnWaterfall': True, 'bookmarks': {}}}}
+    cb = {'CB %02d' % ch + (' ' + CB_NOTE[ch] if ch in CB_NOTE else ''):
+          {'frequency': float(round(mhz * 1e6)), 'bandwidth': 10000.0, 'mode': MODES['am']} for ch, mhz in CB.items()}
+    frs = {'FRS %02d' % ch: {'frequency': float(round(mhz * 1e6)), 'bandwidth': 12500.0, 'mode': MODES['nfm']}
+           for ch, mhz in FRS.items()}
+    j.setdefault('lists', {})[CB_LIST] = {'showOnWaterfall': True, 'bookmarks': cb}
+    j['lists'][FRS_LIST] = {'showOnWaterfall': True, 'bookmarks': frs}
+    for old in OLD_SDRPP_LISTS:
+        j['lists'].pop(old, None)
+    j['selectedList'] = select
+    j.setdefault('bookmarkDisplayMode', 1)
+    with open(p + '.tmp', 'w') as f:
+        json.dump(j, f, indent=4)
+    os.replace(p + '.tmp', p)
+
+
+def sdrpp(env, pw, mhz, mode, label=None, bands=None):
+    cdir = os.path.join(pw.pw_dir, '.config', 'sdrpp')
+    if not os.path.exists(os.path.join(cdir, 'rtl_sdr_config.json')):  # first run writes the defaults
+        spawn(['sdrpp'], os.path.join(rtdir(), 'sdrpp.log'), env)
+        time.sleep(10)
+        stop_sdr_users(False)
+    hz = mhz * 1e6
+
+    def edit(name, fn):
+        p = os.path.join(cdir, name)
+        j = json.load(open(p))
+        fn(j)
+        tmp = p + '.tmp'
+        json.dump(j, open(tmp, 'w'), indent=4)
+        os.replace(tmp, p)
+
+    def core(j):
+        j['source'] = 'RTL-SDR'
+        j['frequency'] = hz - OFFSET
+        j.setdefault('vfoOffsets', {})['Radio'] = OFFSET
+        j['uiScale'] = UI_SCALE
+        j['maximized'] = True
+        j.setdefault('moduleInstances', {}).setdefault('Scanner', {'module': 'scanner', 'enabled': True})
+        j.setdefault('streams', {}).setdefault('Radio', {}).update({'muted': False, 'sink': 'Audio'})
+
+    def radio(j):
+        j.setdefault('Radio', {})['selectedDemodId'] = MODES[mode]
+
+    def rtl(j):
+        devs = j.get('devices', {})
+        aio = [k for k in devs if 'RTL2832U' in k] or list(devs)
+        if aio:
+            j['device'] = aio[0]
+            devs[aio[0]].update({'gain': 0, 'tunerAgc': True, 'rtlAgc': False})
+
+    edit('config.json', core)
+    edit('radio_config.json', radio)
+    edit('rtl_sdr_config.json', rtl)
+    if bands:
+        band_bookmarks(cdir, bands)
+    spawn(['sdrpp', '--autostart'], os.path.join(rtdir(), 'sdrpp.log'), env)
+    for _ in range(40):
+        if run('pgrep', '-x', 'sdrpp').returncode == 0:
+            break
+        time.sleep(0.25)
+    time.sleep(4)
+    up = run('pgrep', '-x', 'sdrpp').returncode == 0
+    detail = label or '%s MHz %s' % (mhz_text(mhz), mode.upper())
+    set_mode('fm' if up else 'idle', detail if up else '')
+    say('SDR++ %s on the screen: %s' % ('open' if up else 'did NOT start', detail), popup=not up)
+    if not up:
+        print(open(os.path.join(rtdir(), 'sdrpp.log')).read()[-600:])
+    return 0 if up else 1
+
+
+# ---------------------------------------------------------------- OP25 (P25 trunked)
+
+def p25_site(site):
+    """(name, control-channel list) from ('cc', name, list): a site from the Police screen's list near the kit."""
+    return site[1], site[2]
+
+
+def op25_config(site, demod):
+    name, ccs = p25_site(site)
+    return {
+        'channels': [{'name': name, 'device': 'sdr0', 'trunking_sysname': 'P25', 'demod_type': demod,
+                      'destination': 'udp://127.0.0.1:23456', 'excess_bw': 0.2, 'filter_type': 'rc',
+                      'if_rate': 24000, 'plot': '', 'symbol_rate': 4800, 'enable_analog': 'off',
+                      'whitelist': '', 'blacklist': '', 'crypt_keys': ''}],
+        'devices': [{'args': 'rtl', 'gains': 'LNA:49', 'name': 'sdr0', 'offset': 0, 'ppm': 0.0,   # full gain: 700/800 MHz is weak here
+                     'usable_bw_pct': 0.85, 'rate': 1000000, 'tunable': True}],
+        'trunking': {'module': 'tk_p25.py', 'chans': [{
+            'sysname': 'P25', 'control_channel_list': ccs, 'whitelist': '',
+            'tgid_tags_file': OP25_TAGS if os.path.exists(OP25_TAGS) else '', 'rid_tags_file': '',
+            'tdma_cc': False, 'crypt_behavior': 2}]},
+        'audio': {'module': 'sockaudio.py', 'instances': [{'instance_name': 'audio0', 'device_name': 'pulse',
+                                                          'udp_port': 23456, 'audio_gain': 1.0,
+                                                          'number_channels': 1}]},
+        'terminal': {'module': 'terminal.py', 'terminal_type': 'http:127.0.0.1:%d' % OP25_PORT,
+                     'curses_plot_interval': 0.1, 'http_plot_interval': 1.0, 'http_plot_directory': '../www/images',
+                     'tuning_step_large': 1200, 'tuning_step_small': 100}}
+
+
+def op25(env, site, demod):
+    if not os.path.exists(os.path.join(OP25_APPS, 'multi_rx.py')):
+        say('OP25 is not installed on this kit.', popup=True)
+        return 3
+    stop_sdr_users(False)
+    if not sdr_power_on():
+        say('The SDR is not on USB. Switch it on in the AIO tray (or: aiov2_ctl SDR on).', popup=True)
+        return 3
+    cfg = os.path.join(rtdir(), 'op25.json')
+    with open(cfg, 'w') as f:
+        json.dump(op25_config(site, demod), f, indent=2)
+    with open(os.path.join(rtdir(), 'op25.log'), 'w') as f:
+        subprocess.Popen(['python3', 'multi_rx.py', '-c', cfg, '-v', '1'], env=env, stdout=f, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, start_new_session=True, cwd=OP25_APPS)
+    up = False
+    for _ in range(60):                       # GNU Radio takes a while to start on the CM4
+        try:
+            socket.create_connection(('127.0.0.1', OP25_PORT), 1).close()
+            up = True
+            break
+        except OSError:
+            time.sleep(0.5)
+    detail = '%s, %s' % (p25_site(site)[0], demod)
+    set_mode('p25' if up else 'idle', detail if up else '')
+    if not up:
+        say('OP25 did not start. %s' % open(os.path.join(rtdir(), 'op25.log'), errors='replace').read()[-300:],
+            popup=True)
+        return 1
+    if ensure_server(env):                    # the calls show in the radio app (Police · Fire); OP25's own page
+        show_window(env)                      # stays at http://127.0.0.1:8080/ (a button in the app opens it)
+    say('OP25 running: %s. Calls show in the radio window; encrypted talkgroups are skipped.' % detail)
+    return 0
+
+
+# ---------------------------------------------------------------- OP25 on one DMR channel (digital voice)
+
+def dv_config(mhz, name, replay=''):
+    """OP25 on one frequency. replay is for the test bench only: a file of symbols played instead of the SDR."""
+    hz = int(round(mhz * 1e6))
+    chan = {'name': name, 'device': 'sdr0', 'frequency': hz, 'demod_type': 'fsk4', 'filter_type': 'rrc',
+            'excess_bw': 0.2, 'if_rate': 24000, 'symbol_rate': 4800, 'plot': '', 'enable_analog': 'off',
+            'destination': 'udp://127.0.0.1:%d' % DV_AUDIO,
+            'crypt_behavior': 2}                 # for a P25 signal on the same frequency: skip its encrypted calls
+    cfg = {'channels': [chan],
+           'devices': [{'args': 'rtl', 'gains': 'LNA:%d' % (49 if mhz >= 600 else 40), 'name': 'sdr0', 'offset': 0,
+                        'ppm': 0.0, 'frequency': hz, 'usable_bw_pct': 0.85, 'rate': 1000000, 'tunable': False}],
+           'trunking': {'module': 'tk_digidmr.py', 'chans': []},
+           'audio': {'module': 'sockaudio.py', 'instances': [{'instance_name': 'audio0', 'device_name': 'pulse',
+                                                             'udp_port': DV_AUDIO, 'audio_gain': 1.0,
+                                                             'number_channels': 1}]}}
+    if replay:
+        chan['raw_input'] = replay
+        cfg['devices'] = [{'args': 'symbols', 'name': 'sdr0', 'rate': 24000, 'frequency': hz, 'offset': 0, 'ppm': 0.0}]
+        del cfg['audio']                         # the bench has no sound card; the test listens on the port itself
+    return cfg
+
+
+def dv_alive(state):
+    """The adapter's state file is there, fresh, and says it is still in charge of the mask."""
+    try:
+        with open(state) as f:
+            j = json.load(f)
+        return time.time() - float(j['t']) < 4.0 and not j.get('dead')
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def dv(env, mhz, name):
+    apps = os.environ.get('DIGI_OP25_APPS') or OP25_APPS          # (the test bench points these at its own OP25)
+    py = os.environ.get('DIGI_OP25_PY') or 'python3'
+    replay = os.environ.get('DIGI_DV_REPLAY') or ''
+    if not os.path.exists(os.path.join(apps, 'multi_rx.py')):
+        say('OP25 is not installed on this kit.', popup=True)
+        return 3
+    if not (os.path.exists(os.path.join(DV_DIR, 'tk_digidmr.py')) and os.path.exists(os.path.join(DV_DIR, 'dmrgate.py'))):
+        say('The DMR gate is not installed (%s), so DMR is not started: without it OP25 would play every call, '
+            'encrypted or not.' % DV_DIR, popup=True)
+        return 3
+    stop_sdr_users(False)
+    if not replay and not sdr_power_on():
+        say('The SDR is not on USB. Switch it on in the AIO tray (or: aiov2_ctl SDR on).', popup=True)
+        return 3
+    d = rtdir()
+    cfg, state, want, log = (os.path.join(d, n) for n in ('dv-op25.json', 'dv.json', 'dv.want', 'dv.log'))
+    for p in (state, want):                      # a new channel starts on "either slot", and with no old picture
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+    with open(cfg, 'w') as f:
+        json.dump(dv_config(mhz, name, replay), f, indent=2)
+    e = dict(env, DIGI_DV_STATE=state, DIGI_DV_WANT=want,
+             PYTHONPATH=DV_DIR + (':' + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else ''))
+    with open(log, 'w') as f:
+        subprocess.Popen([py, 'multi_rx.py', '-c', cfg, '-v', '1'], env=e, stdout=f, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, start_new_session=True, cwd=apps)
+    up = False
+    for _ in range(60):                          # GNU Radio takes a while to start on the CM4
+        if dv_alive(state):
+            up = True
+            break
+        if not op25_pids():
+            time.sleep(0.5)
+            if not op25_pids() and not dv_alive(state):
+                break                            # it has already exited: no point waiting the half minute out
+        time.sleep(0.5)
+    detail = '%.5f MHz · %s' % (mhz, name)
+    set_mode('dv' if up else 'idle', detail if up else '')
+    if not up:
+        say('OP25 did not start. %s' % open(log, errors='replace').read()[-300:], popup=True)
+        return 1
+    if ensure_server(env):
+        show_window(env)
+    say('OP25 listening on %s. Clear DMR calls are played, one timeslot at a time; encrypted ones are skipped and '
+        'labelled.' % detail)
+    return 0
+
+
+# ---------------------------------------------------------------- the app's own receiver (digi-listen)
+
+def radio_bands():
+    if SHARE not in sys.path:
+        sys.path.insert(0, SHARE)
+    import radio_hub
+    b = radio_hub.make_bands(CB, CB_NOTE, FRS, NOAA, MURS)
+    try:                                      # the analog police, fire and EMS channels near the kit (Police screen)
+        ps = json.load(open(os.path.join(rtdir(), 'ps-band.json')))
+        if isinstance(ps, dict) and ps.get('ch') and ps.get('mode') == 'nfm':
+            b['ps'] = ps
+    except (OSError, ValueError):
+        pass
+    return b
+
+
+def listen(env, args, detail):
+    """Start digi-listen (GNU Radio, sound through PipeWire) and show the radio window on its Listen screen."""
+    eng = os.path.join(SHARE, 'digi-listen.py')
+    if not os.path.exists(eng):
+        say('The receiver (digi-listen) is not installed on this kit.', popup=True)
+        return 3
+    stop_sdr_users(False)
+    if not sdr_power_on():
+        say('The SDR is not on USB. Switch it on in the AIO tray (or: aiov2_ctl SDR on).', popup=True)
+        return 3
+    d = rtdir()
+    with open(os.path.join(d, 'listen-bands.json'), 'w') as f:
+        json.dump(radio_bands(), f)
+    try:
+        os.unlink(os.path.join(d, 'listen.json'))
+    except OSError:
+        pass
+    spawn([sys.executable, eng] + args, os.path.join(d, 'listen.log'), env)
+    set_mode('listen', detail)
+    st = {}
+    for _ in range(80):                       # GNU Radio takes a few seconds to load on the CM4
+        try:
+            st = json.load(open(os.path.join(d, 'listen.json')))
+            break
+        except (OSError, ValueError):
+            time.sleep(0.25)
+    if not st or st.get('err'):
+        set_mode('idle')
+        tail = open(os.path.join(d, 'listen.log'), errors='replace').read()[-300:]
+        say('The receiver did not start. %s' % (st.get('err') or tail.strip()), popup=True)
+        return 1
+    if ensure_server(env):
+        show_window(env)
+    say('listening: %s, %.4f MHz %s' % (st.get('blabel'), st.get('freq') or 0, st.get('chl') or ''))
+    return 0
+
+
+# ---------------------------------------------------------------- decoders for the radio page
+
+def start_tool(env, tool, arg):
+    d = rtdir()
+    if tool == 'adsb':
+        a = os.path.join(d, 'adsb')
+        os.makedirs(a, exist_ok=True)
+        for n in os.listdir(a):               # readsb now also keeps a folder here (getState)
+            p = os.path.join(a, n)
+            if os.path.isdir(p) and not os.path.islink(p):
+                __import__('shutil').rmtree(p, ignore_errors=True)
+            else:
+                os.unlink(p)
+        # No --net: readsb opens no ports and only writes aircraft.json for the page.
+        spawn(['readsb', '--device-type', 'rtlsdr', '--write-json', a, '--write-json-every', '1', '--quiet'],
+              os.path.join(d, 'adsb.log'), env)
+        detail = '1090 MHz'
+    elif tool == 'sensors':
+        mhz = float(arg) if arg else 433.92
+        open(os.path.join(d, 'sensors.jsonl'), 'w').close()
+        cmd = ['rtl_433', '-f', str(int(round(mhz * 1e6))), '-M', 'time:iso', '-M', 'level', '-M', 'protocol',
+               '-F', 'json:' + os.path.join(d, 'sensors.jsonl')]
+        # Wireless M-Bus wants its own sample rates: rtl_433's own help gives Mode C&T as "-f 868.95M -s 1200k"
+        # and Mode S as "-f 868.3M -s 1000k". Everything else above 800 MHz drifts more, so a wider window.
+        if abs(mhz - 868.95) < 0.02:
+            cmd[3:3] = ['-s', '1200k']
+        elif abs(mhz - 868.3) < 0.02:
+            cmd[3:3] = ['-s', '1000k']
+        elif mhz > 800:
+            cmd[3:3] = ['-s', '1024k']
+        spawn(cmd, os.path.join(d, 'sensors.log'), env)
+        detail = '%.2f MHz' % mhz
+        if abs(mhz - 868.95) < 0.02 or abs(mhz - 868.3) < 0.02:
+            detail += ' (Wireless M-Bus)'
+    elif tool == 'remotes':
+        # The pulse analyzer, not a decoder run: it prints the pulse timings, a guessed modulation and a reusable
+        # flex spec for EVERY package, decoded or not. subghz.py turns that into "which encoder, fixed or rolling".
+        # Receive only - rtl_433 cannot transmit, and nothing here asks it to.
+        mhz = float(arg) if arg else 433.92
+        p = os.path.join(d, 'remotes.log')
+        open(p, 'w').close()
+        # -R 0: analyzer output only, as rtl_433's own help recommends - otherwise a frame one of its 354
+        # decoders claims is reported as a device instead of being analysed. Sensors keeps its decoders.
+        # -Y autolevel/-Y squelch keep ambient noise out of the analyzer (a live run without them produced 183
+        # "packages", 129 of them "No clue..." with pulse widths in the hundreds of milliseconds).
+        # -s 1024k at every band, not just above 800: measured on the kit, rtl_433's 250 kHz default caught 0
+        # packages at 315 MHz in 8 s where 1024k caught 12. Cheap remotes drift (a capture showed +187 kHz) and a
+        # 250 kHz span only covers +/-125 kHz. -Y autolevel/-Y squelch keep ambient noise out of the analyzer.
+        cmd = ['rtl_433', '-f', str(int(round(mhz * 1e6))), '-s', '1024k', '-R', '0', '-A',
+               '-Y', 'autolevel', '-Y', 'squelch', '-M', 'level', '-M', 'protocol']
+        spawn(cmd, p, env)
+        detail = '%.2f MHz' % mhz
+    elif tool == 'ais':
+        # AIS-catcher writes NMEA lines (-o 1) to aisd.py, which keeps ships.json for the page. No -X (it would share
+        # with aiscatcher.org), no -N/-S/-u: it opens no ports and sends nothing anywhere.
+        exe = __import__('shutil').which('AIS-catcher', path=env.get('PATH') or os.environ.get('PATH'))
+        if not exe:
+            say('AIS-catcher is not installed on this kit (the Ships tool needs it).', popup=True)
+            return False
+        a = os.path.join(d, 'ais')
+        os.makedirs(a, exist_ok=True)
+        try:
+            os.unlink(os.path.join(a, 'ships.json'))
+        except OSError:
+            pass
+        script = 'exec "$1" -d:0 -o 1 2>"$2/ais-catcher.log" | exec "$3" "$4" "$2/ais"'
+        spawn(['bash', '-c', script, 'digi-ais', exe, d, sys.executable, os.path.join(SHARE, 'aisd.py')],
+              os.path.join(d, 'ais.log'), env)
+        detail = '161.975 / 162.025 MHz'
+    elif tool == 'sat':
+        exe = __import__('shutil').which('satdump', path=env.get('PATH') or os.environ.get('PATH'))
+        if not exe or not os.path.exists('/usr/local/share/digi-radio/sat-record'):
+            say('SatDump on this kit cannot decode weather pictures yet (pass times only). Recording is off.', popup=True)
+            return False
+        try:
+            name, hz, secs, pipe, pid = (arg or '').split('|')
+            hz, secs = int(hz), int(secs)
+            if name not in SAT_NAMES or not 137000000 <= hz <= 138000000 or not 60 <= secs <= 1500 \
+                    or not re.fullmatch(r'[a-z0-9_-]{3,40}', pipe) or not re.fullmatch(r'[0-9A-Za-z_.+-]{1,80}', pid):
+                raise ValueError
+        except ValueError:
+            say('digi-radio sat: give "NAME|HZ|SECS|PIPELINE|PASSID"', popup=True)
+            return False
+        out = os.path.join(SAT_DIR, pid)
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, 'capture.json'), 'w') as f:
+            json.dump({'sat': name, 'hz': hz, 'secs': secs, 'pipeline': pipe, 'pass': pid, 'start': time.time()}, f)
+        with open(os.path.join(d, 'sat-current'), 'w') as f:
+            f.write(out)
+        # receive only; SatDump decodes while it records and makes the pictures when the time is up
+        spawn([exe, 'live', pipe, out, '--source', 'rtlsdr', '--samplerate', '1.024e6', '--frequency', str(hz),
+               '--gain', '49.6', '--timeout', str(secs), '--finish_processing'], os.path.join(d, 'sat.log'), env)
+        detail = '%s %.1f MHz' % (name, hz / 1e6)
+    elif tool == 'survey':
+        open(os.path.join(d, 'survey.json'), 'w').close()
+        spawn([sys.executable, os.path.abspath(__file__), '_survey'], os.path.join(d, 'survey.log'), env)
+        detail = '%d radio bands, Wi-Fi, Bluetooth, Meshtastic' % len(SURVEY_BANDS)
+    else:                                  # aprs: rtl_fm feeds audio to Direwolf; no transmit, no IGate, no ports
+        logdir = os.path.join(d, 'aprs-log')
+        os.makedirs(logdir, exist_ok=True)
+        for n in os.listdir(logdir):
+            os.unlink(os.path.join(logdir, n))
+        script = ('rtl_fm -f %d -M fm -s 24000 - 2>"$1/aprs-rtl_fm.log" | '
+                  'exec direwolf -c "$2" -r 24000 -D 1 -t 0 -l "$1/aprs-log" -' % APRS_HZ)
+        spawn(['bash', '-c', script, 'digi-aprs', d, os.path.join(SHARE, 'direwolf-rx.conf')],
+              os.path.join(d, 'aprs.log'), env)
+        detail = '144.39 MHz'
+    set_mode(tool, detail)
+    time.sleep(4)
+    prog = TOOL_PROGRAM[tool]
+    if prog not in running_programs():
+        log = os.path.join(d, {'adsb': 'adsb.log', 'sensors': 'sensors.log', 'aprs': 'aprs.log',
+                               'survey': 'survey.log', 'ais': 'ais.log', 'sat': 'sat.log',
+                               'remotes': 'remotes.log'}[tool])
+        tail = open(log, errors='replace').read()[-500:] if os.path.exists(log) else ''
+        if tool == 'aprs' and os.path.exists(os.path.join(d, 'aprs-rtl_fm.log')):
+            tail += open(os.path.join(d, 'aprs-rtl_fm.log'), errors='replace').read()[-300:]
+        if tool == 'ais' and os.path.exists(os.path.join(d, 'ais-catcher.log')):
+            tail += open(os.path.join(d, 'ais-catcher.log'), errors='replace').read()[-300:]
+        say('%s did not start. %s' % (prog, tail.strip()[-300:]), popup=True)
+        return False
+    return True
+
+
+def code_version():
+    """The newest of digi-radio and radio_hub.py: a page server started before an update is replaced."""
+    v = os.path.getmtime(os.path.abspath(__file__))
+    try:
+        v = max(v, os.path.getmtime(os.path.join(SHARE, 'radio_hub.py')))
+    except OSError:
+        pass
+    return v
+
+
+def server_up():
+    try:
+        with socket.create_connection(('127.0.0.1', PORT), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_server(env):
+    """Start the page server, or replace it if an older copy of digi-radio is the one serving."""
+    d = rtdir()
+    if server_up():
+        try:
+            parts = open(os.path.join(d, 'server.pid')).read().split()
+            if len(parts) == 2 and float(parts[1]) == code_version():
+                return True
+            os.kill(int(parts[0]), 15)
+            for _ in range(30):
+                if not server_up():
+                    break
+                time.sleep(0.1)
+        except (OSError, ValueError, IndexError):
+            return True
+    with open(os.path.join(d, 'server.log'), 'w') as f:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), '_serve'], env=env, stdout=f,
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, cwd=env['HOME'])
+    for _ in range(40):
+        if server_up():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def show_window(env):
+    """Bring the radio window forward, or open it as an app window (no tabs or address bar)."""
+    wins = run('xdotool', 'search', '--name', '^Spectral', env=env).stdout.split() if have('xdotool') else []
+    if wins:
+        run('xdotool', 'windowactivate', wins[-1], env=env)
+        return 'raised'
+    log = os.path.join(rtdir(), 'browser.log')
+    if have('chromium'):
+        cmd = ['chromium', '--app=' + URL, '--user-data-dir=' + os.path.join(env['HOME'], BROWSER_DIR),
+               '--class=DigiRadio', '--no-first-run', '--no-default-browser-check', '--password-store=basic',
+               '--disable-background-networking', '--start-fullscreen']     # F11 or Kit > Screen: back to a window
+    else:
+        cmd = ['firefox', '--new-window', URL]
+    spawn(cmd, log, env)
+    return 'opened'
+
+
+def close_window(env):
+    run('pkill', '-f', '--', '--user-data-dir=' + os.path.join(env['HOME'], BROWSER_DIR))
+    p = os.path.join(rtdir(), 'server.pid')
+    try:
+        pid = int(open(p).read().split()[0])
+        if '_serve' in open('/proc/%d/cmdline' % pid).read():
+            os.kill(pid, 15)
+    except (OSError, ValueError):
+        pass
+
+
+# ---------------------------------------------------------------- the general scan (digi-radio survey)
+
+def survey_label(hz, width=0.0):
+    """What a signal at this frequency most likely is (US band plan)."""
+    m = hz / 1e6
+    if 470 <= m < 608:
+        ch = 14 + int((m - 470) // 6)
+        return ('TV station, channel %d' % ch if width >= 3e6 else
+                'Wireless mic or other device (TV channel %d)' % ch)
+
+    def near(f, khz):
+        return abs(m - f) * 1000 <= khz
+    for ch, f in CB.items():
+        if near(f, 4):
+            return 'CB channel %d' % ch + (' (%s)' % CB_NOTE[ch] if ch in CB_NOTE else '')
+    for ch, f in FRS.items():
+        if near(f, 6):
+            return 'Walkie-talkie, FRS/GMRS channel %d' % ch
+    if 467.54 <= m <= 467.73:
+        return 'GMRS repeater input'
+    if any(near(f, 10) for f in NOAA):           # (25 kHz apart, so 10 kHz is unambiguous)
+        return 'NOAA weather radio'
+    for ch, f in MURS.items():
+        if near(f, 10):
+            return 'MURS channel %d' % ch
+    if near(144.39, 10):
+        return 'APRS'
+    for lo, hi, name in ((28.0, 29.7, '10 m ham'), (50, 54, '6 m ham'), (118, 137, 'Aviation (AM)'),
+                         (144, 148, '2 m ham'), (156.0, 157.45, 'Marine VHF'), (160.6, 162.05, 'Marine VHF'),
+                         (150.8, 174, 'VHF business or public safety'), (222, 225, '1.25 m ham'),
+                         (314, 316, '315 MHz device (remote, tyre sensor)'),
+                         (433.05, 434.79, '433 MHz device or 70 cm ham'), (420, 450, '70 cm ham'),
+                         (450, 470, 'UHF business or public safety'), (902, 928, '915 MHz device (LoRa, meter)'),
+                         (1088, 1092, 'Aircraft (ADS-B)')):
+        if lo <= m <= hi:
+            return name
+    return ''
+
+
+def survey_sweep(name, lo, hi, kbin, gain, shift=0.0):
+    """One rtl_power pass over a band: the noise floor and the transmissions standing out of it. Each hop's centre
+    is skipped (the receiver's own spike), so every other pass is shifted by `shift` MHz to cover those spots too."""
+    lo, hi = lo + shift, hi + shift
+    r = run('rtl_power', '-f', '%dk:%dk:%gk' % (round(lo * 1000), round(hi * 1000), kbin), '-i', '1', '-1',
+            '-g', gain, '-c', '20%', '-', timeout=40)
+    hops = []
+    for row in csv.reader(r.stdout.splitlines()):          # one row per tuning step ("hop")
+        try:
+            low, high, step = float(row[2]), float(row[3]), float(row[4])
+            vals = [float(v) for v in row[6:]]
+        except (IndexError, ValueError):
+            continue
+        mid = (low + high) / 2
+        hop = [(low + i * step, v) for i, v in enumerate(vals) if abs(low + i * step - mid) > 2 * step]
+        if hop:                                             # (the receiver's own spike sits at each hop's centre)
+            hops.append((sorted(v for f, v in hop)[len(hop) // 4], hop))
+    if not hops:
+        raise RuntimeError((r.stderr.strip().splitlines() or ['no data from rtl_power'])[-1][:120])
+    floor = sorted(h[0] for h in hops)[len(hops) // 2]
+    pts = []
+    for hf, hop in hops:          # each hop its own floor, unless a wide signal (a TV station) fills the whole hop
+        hf = hf if hf <= floor + 6 else floor
+        pts += [(f, v - hf) for f, v in hop]
+    pts.sort()
+    step = kbin * 1000.0
+    found, group = [], []
+    for f, v in pts + [(float('inf'), -999.0)]:
+        if v >= SURVEY_OVER and (not group or f - group[-1][0] <= step * 6.5):   # bridges a skipped hop centre
+            group.append((f, v))
+            continue
+        if group:
+            pv = max(g[1] for g in group)
+            wsum = sum(10 ** (g[1] / 10) for g in group)
+            pf = sum(g[0] * 10 ** (g[1] / 10) for g in group) / wsum      # power-weighted centre of the signal
+            spur = abs(pf - round(pf / 28.8e6) * 28.8e6) <= max(20e3, 2 * step)   # the RTL's own 28.8 MHz harmonics
+            if not spur:
+                found.append({'f': pf, 'db': round(pv, 1), 'width': group[-1][0] - group[0][0] + step})
+            group = []
+        if v >= SURVEY_OVER and f != float('inf'):
+            group = [(f, v)]
+    # A transmitter right next to the kit overloads the radio and shows weaker copies around it: drop those.
+    strong = [x for x in found if x['db'] >= 25]
+    found = [x for x in found if not any(y is not x and abs(y['f'] - x['f']) <= 2.5e6 and y['db'] - x['db'] >= 15
+                                         for y in strong)]
+    return floor, found
+
+
+def survey_wifi(own):
+    r = run('nmcli', '-t', '-f', 'ACTIVE,SSID,CHAN,FREQ,SIGNAL', 'device', 'wifi', 'list', '--rescan', 'auto',
+            timeout=30)
+    nets, chans, bands = 0, {}, {'2.4 GHz': 0, '5 GHz': 0, '6 GHz': 0}
+    mine, strongest = [], 0
+    for line in r.stdout.splitlines():
+        f = [x.replace('\\:', ':') for x in re.split(r'(?<!\\):', line)]
+        if len(f) < 5:
+            continue
+        active, ssid, chan, freq, sig = f[0], f[1], f[2], f[3], f[4]
+        try:
+            mhz, sig = int(freq.split()[0]), int(sig)
+        except ValueError:
+            continue
+        nets += 1
+        bands['6 GHz' if mhz >= 5925 else '5 GHz' if mhz >= 5000 else '2.4 GHz'] += 1
+        chans[chan] = chans.get(chan, 0) + 1
+        strongest = max(strongest, sig)
+        if ssid and ssid in own:
+            mine.append({'ssid': ssid, 'chan': chan, 'signal': sig, 'active': active == 'yes'})
+    if r.returncode and not nets:
+        raise RuntimeError((r.stderr.strip() or 'nmcli failed')[:120])
+    return {'total': nets, 'bands': bands, 'channels': chans, 'strongest': strongest,
+            'own': sorted(mine, key=lambda x: -x['signal'])}
+
+
+def survey_own_wifi():
+    own = set()
+    for line in run('nmcli', '-t', '-f', 'UUID,TYPE', 'connection', 'show').stdout.splitlines():
+        uuid, _, kind = line.partition(':')
+        if kind == '802-11-wireless':
+            ssid = run('nmcli', '-g', '802-11-wireless.ssid', 'connection', 'show', uuid).stdout.strip()
+            if ssid:
+                own.add(ssid)
+    return own
+
+
+def survey_bluetooth():
+    """A normal 10 s Bluetooth scan, like a phone's. Devices are counted by signal; names and addresses are not kept."""
+    scan = subprocess.Popen(['timeout', '20', 'bluetoothctl', '--timeout', '12', 'scan', 'on'],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(10)                    # BlueZ keeps signal strengths only while a scan runs, so read them now
+    seen = {}
+    try:
+        r = run('busctl', '--system', '--json=short', 'call', 'org.bluez', '/', 'org.freedesktop.DBus.ObjectManager',
+                'GetManagedObjects', timeout=8)
+        for ifaces in json.loads(r.stdout)['data'][0].values():
+            dev = ifaces.get('org.bluez.Device1') or {}
+            if 'RSSI' in dev and 'Address' in dev:
+                seen[dev['Address']['data']] = int(dev['RSSI']['data'])
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError):
+        pass                              # then only the few strengths the scan itself prints are counted
+    try:
+        out, err = scan.communicate(timeout=15)
+    except subprocess.TimeoutExpired:
+        scan.kill()
+        out, err = scan.communicate()
+    text = re.sub(r'\x1b\[[0-9;]*m', '', out)
+    addrs = set(re.findall(r'Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})', text))
+    if not addrs and not seen and scan.returncode not in (0, 124):
+        raise RuntimeError((err.strip() or 'bluetoothctl failed')[:120])
+    for a, v in re.findall(r'Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) RSSI: (?:0x[0-9a-f]+ \()?(-?\d+)', text):
+        seen.setdefault(a, int(v))
+    total, rssi = len(addrs | set(seen)), list(seen.values())
+    addrs = seen = None                         # only the counts leave this function
+    return {'total': total, 'heard': len(rssi), 'close': sum(1 for x in rssi if x >= -60),
+            'near': sum(1 for x in rssi if -80 <= x < -60), 'far': sum(1 for x in rssi if x < -80),
+            'strongest': max(rssi) if rssi else None}
+
+
+def survey_lora():
+    if run('systemctl', 'is-active', 'meshtasticd').stdout.strip() != 'active':
+        return {'on': False, 'nodes': 0}
+    try:                                         # the Mesh page's engine holds meshtasticd's one API connection: ask it
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(os.path.join(rtdir(), 'mesh-mt.sock'))
+        s.sendall(b'{"op": "nodes"}\n')
+        buf = b''
+        while not buf.endswith(b'\n'):
+            d = s.recv(65536)
+            if not d:
+                break
+            buf += d
+        s.close()
+        j = json.loads(buf.decode('utf-8'))
+        if j.get('ok'):
+            return {'on': True, 'nodes': len(j.get('nodes') or [])}
+    except (OSError, ValueError):
+        pass
+    r = run('meshtastic', '--host', '127.0.0.1', '--nodes', timeout=40)
+    rows = re.findall(r'^│ +\d+ +│', r.stdout, re.M)
+    return {'on': True, 'nodes': max(0, len(rows) - 1)}
+
+
+def survey():
+    """Loop until stopped: the SDR sweeps the bands one after another while Wi-Fi, Bluetooth and Meshtastic are
+    looked at in their own threads. Everything lives in survey.json in the runtime folder (memory only)."""
+    d = rtdir()
+    with open(os.path.join(d, 'survey.pid'), 'w') as f:
+        f.write(str(os.getpid()))
+    lock = threading.Lock()
+    st = {'started': time.time(), 'pass': 0, 'current': '', 'bands': {}, 'signals': {}, 'fm': 0, 'cell': 0, 'tv': 0,
+          'wifi': None, 'bt': None, 'lora': None, 'sdr': True}
+
+    def save():
+        with lock:
+            out = dict(st, signals=sorted(st['signals'].values(), key=lambda x: x['f']))
+            p = os.path.join(d, 'survey.json')
+            with open(p + '.tmp', 'w') as f:
+                json.dump(out, f)
+            os.replace(p + '.tmp', p)
+
+    def every(seconds, key, fn, *args):
+        while True:
+            try:
+                res = dict(fn(*args), t=time.time())
+            except Exception as e:                # keep scanning; show what went wrong
+                res = {'error': str(e)[:160], 't': time.time()}
+            with lock:
+                st[key] = res
+            save()
+            time.sleep(seconds)
+
+    own = survey_own_wifi()
+    for args in ((30, 'wifi', survey_wifi, own), (90, 'bt', survey_bluetooth), (120, 'lora', survey_lora)):
+        threading.Thread(target=every, args=args, daemon=True).start()
+    if not sdr_power_on():
+        with lock:
+            st['sdr'] = False
+        save()
+        while True:
+            time.sleep(60)
+    while True:
+        for name, lo, hi, kbin, gain in SURVEY_BANDS:
+            with lock:
+                st['current'] = name
+            save()
+            now = time.time()
+            try:
+                floor, found = survey_sweep(name, lo, hi, kbin, gain, shift=(st['pass'] % 2) * 6 * kbin / 1000.0)
+                err = None
+            except Exception as e:
+                floor, found, err = None, [], str(e)[:160]
+                if isinstance(e, subprocess.TimeoutExpired):     # rtl_power hung: the SDR needs its power cycled
+                    sdr_cycle()
+            with lock:
+                st['bands'][name] = {'lo': lo, 'hi': hi, 'gain': gain, 'floor': floor, 'found': len(found), 'error': err,
+                                     't': now}
+                if name == 'FM broadcast':
+                    st['fm'] = len(found)
+                elif name.startswith('Cellular'):             # carriers are wide; narrow bits are not counted
+                    st['cell'] = sum(1 for x in found if x['width'] >= 1e6)
+                else:
+                    if name.startswith('TV band'):          # stations are counted; narrow signals (mics) are listed
+                        st['tv'] = sum(1 for x in found if x['width'] >= 3e6)
+                        found = [x for x in found if x['width'] < 3e6]
+                    for sig in found:
+                        res = kbin * 1000.0 if kbin >= 12.5 else 5000.0
+                        key = '%d' % round(sig['f'] / res)
+                        e = st['signals'].get(key)
+                        if not e:
+                            e = st['signals'][key] = {'f': round(sig['f'] / res) * res, 'band': name,
+                                                      'label': survey_label(sig['f'], sig['width']), 'seen': 0,
+                                                      'first': now, 'max': sig['db']}
+                        e.update(seen=e['seen'] + 1, last=now, db=sig['db'], max=max(e['max'], sig['db']),
+                                 f=round(sig['f'], -2), label=survey_label(sig['f'], sig['width']) or e['label'])
+                    if len(st['signals']) > 400:
+                        for k in sorted(st['signals'], key=lambda k: st['signals'][k]['last'])[:-300]:
+                            del st['signals'][k]
+            save()
+        with lock:
+            st['pass'] += 1
+
+
+# ---------------------------------------------------------------- the page server (127.0.0.1 only)
+
+class Follow:
+    """Read the new lines of a file that a decoder appends to; start over when the file is new or cut."""
+
+    def __init__(self):
+        self.path, self.ino, self.pos, self.rest = None, None, 0, b''
+
+    def read(self, path):
+        try:
+            st = os.stat(path)
+        except OSError:
+            fresh = self.path is not None
+            self.path = None
+            return fresh, []
+        fresh = (path, st.st_ino) != (self.path, self.ino) or st.st_size < self.pos
+        if fresh:
+            self.path, self.ino, self.pos, self.rest = path, st.st_ino, 0, b''
+        with open(path, 'rb') as f:
+            f.seek(self.pos)
+            data = f.read(8 << 20)
+        self.pos += len(data)
+        parts = (self.rest + data).split(b'\n')
+        self.rest = parts.pop()
+        return fresh, [p.decode('utf-8', 'replace') for p in parts if p.strip()]
+
+
+class Sensors:
+    SKIP = {'time', 'model', 'id', 'channel', 'mic', 'mod', 'freq', 'freq1', 'freq2', 'rssi', 'snr', 'noise',
+            'protocol', 'subtype'}
+
+    def __init__(self):
+        self.follow, self.dev, self.packets = Follow(), {}, 0
+
+    def update(self, path):
+        fresh, lines = self.follow.read(path)
+        if fresh:
+            self.dev, self.packets = {}, 0
+        now = time.time()
+        for ln in lines:
+            try:
+                j = json.loads(ln)
+            except ValueError:
+                continue
+            if not isinstance(j, dict) or 'model' not in j:
+                continue
+            self.packets += 1
+            key = '%s|%s|%s' % (j.get('model'), j.get('id', ''), j.get('channel', ''))
+            e = self.dev.setdefault(key, {'first': now, 'count': 0})
+            e.update(last=now, count=e['count'] + 1, rec=j)
+        if len(self.dev) > 400:                       # keep the 300 most recently heard
+            for k in sorted(self.dev, key=lambda k: self.dev[k]['last'])[:-300]:
+                del self.dev[k]
+
+    def snapshot(self):
+        out = []
+        for e in sorted(self.dev.values(), key=lambda e: -e['last']):
+            r = e['rec']
+            out.append({'model': r.get('model'), 'id': r.get('id'), 'channel': r.get('channel'),
+                        'rssi': r.get('rssi'), 'snr': r.get('snr'), 'last': e['last'], 'first': e['first'],
+                        'count': e['count'], 'fields': {k: v for k, v in r.items()
+                                                        if k not in self.SKIP and not isinstance(v, (dict, list))}})
+        return {'packets': self.packets, 'devices': out}
+
+
+def _subghz():
+    """share/subghz.py, imported on first use. None when it is missing, so the rest of digi-radio still runs."""
+    global subghz
+    if subghz is None:
+        if SHARE not in sys.path:
+            sys.path.insert(0, SHARE)
+        try:
+            import subghz as _m
+        except ImportError:
+            return None
+        subghz = _m
+    return subghz
+
+
+subghz = None
+
+
+class Remotes:
+    """The Remotes screen's data: every package the pulse analyzer printed, assessed by subghz.py.
+
+    Each entry is one press. They are kept newest first, with a press counted again (rather than listed twice) when
+    the same code comes back on the same band - that repetition is itself the answer to "is it fixed".
+    """
+    MAX = 60
+
+    def __init__(self):
+        self.follow, self.found, self.packets, self.tail = Follow(), [], 0, ''
+
+    def update(self, path):
+        sg = _subghz()
+        if sg is None:
+            return
+        fresh, lines = self.follow.read(path)
+        if fresh:
+            self.found, self.packets, self.tail = [], 0, ''
+        if not lines:
+            return
+        # The analyzer writes a multi-line block per package, so parse the accumulated text, not line by line.
+        self.tail = (self.tail + '\n'.join(lines))[-200000:]
+        starts = [m.start() for m in re.finditer(r'^Detected (?:OOK|FSK) package', self.tail, re.M)]
+        if not starts:
+            return
+        # A package is finished once rtl_433 has printed its sliced frame ("codes : {24}8e1cb4") or at least given
+        # up on it ("Use a flex decoder"). Waiting for a LATER package instead - which is what this did at first -
+        # meant a single button press showed nothing at all until something else came along, which is exactly how
+        # the screen looked broken in the field.
+        if 'codes' in self.tail[starts[-1]:] or 'Use a flex decoder' in self.tail[starts[-1]:]:
+            chunk, self.tail = self.tail, ''
+        else:
+            chunk, self.tail = self.tail[:starts[-1]], self.tail[starts[-1]:]
+        if not chunk.strip():
+            return
+        now = time.time()
+        # The whole consumed chunk goes to analyse_text, not block by block: rtl_433 puts the analyzer on stderr
+        # and the codes line on stdout, so in a shared log a frame's bits can sit outside - even before - its own
+        # block. analyse_text matches them up, which block-by-block parsing cannot.
+        for rec in sg.analyse_text(chunk):
+            if not rec.get('bits'):
+                continue
+            self.packets += 1
+            if rec.get('noise'):
+                continue            # a few bits sliced out of ambient noise: counted above, not listed
+            same = next((e for e in self.found if e['rec'].get('code_hex') == rec.get('code_hex')
+                         and e['rec'].get('bits') == rec.get('bits') and rec.get('code_hex')), None)
+            if same:
+                same.update(last=now, count=same['count'] + 1)
+                continue
+            # a different code at the same bit length as one already seen is the empirical rolling test
+            kin = next((e for e in self.found if e['rec'].get('bits') == rec.get('bits')), None)
+            if kin and kin['rec'].get('code_hex') and rec.get('code_hex'):
+                rec['proved'] = sg.compare(kin['rec'], rec)
+            self.found.insert(0, {'first': now, 'last': now, 'count': 1, 'rec': rec})
+        del self.found[self.MAX:]
+
+    def snapshot(self):
+        out = []
+        for e in self.found:
+            r = e['rec']
+            out.append({'bits': r.get('bits'), 'code_hex': r.get('code_hex'), 'family': r.get('family'),
+                        'family_key': r.get('family_key'), 'repeats': r.get('repeats'),
+                        'proved': r.get('proved'), 'confidence': r.get('confidence'),
+                        'summary': r.get('summary'), 'note': r.get('note'), 'fields': r.get('fields'),
+                        'alternatives': r.get('alternatives'), 'modulation': r.get('modulation'),
+                        'flex_spec': r.get('flex_spec'), 'rssi': r.get('rssi'), 'snr': r.get('snr'),
+                        'pulses': r.get('pulses'), 'width_us': r.get('width_us'), 'dists': r.get('dists'),
+                        'rows': r.get('rows'), 'first': e['first'], 'last': e['last'], 'count': e['count']})
+        return {'packets': self.packets, 'found': out}
+
+
+class Aprs:
+    def __init__(self):
+        self.follow, self.st, self.cols, self.packets = Follow(), {}, None, 0
+
+    def update(self, logdir):
+        try:
+            logs = sorted(n for n in os.listdir(logdir) if n.endswith('.log'))
+        except OSError:
+            logs = []
+        fresh, lines = self.follow.read(os.path.join(logdir, logs[-1]) if logs else os.path.join(logdir, '-'))
+        if fresh:
+            self.st, self.cols, self.packets = {}, None, 0
+        now = time.time()
+        for row in csv.reader(lines):
+            if not row:
+                continue
+            if 'source' in row and 'latitude' in row:      # Direwolf's header line
+                self.cols = row
+                continue
+            if not self.cols or len(row) < len(self.cols):
+                continue
+            r = dict(zip(self.cols, row))
+            self.packets += 1
+            name = (r.get('name') or r.get('source') or '?').strip()
+            e = self.st.setdefault(name, {'count': 0, 'track': [], 'first': now})
+            e.update(count=e['count'] + 1, last=now, rec=r)
+            try:
+                ll = [round(float(r['latitude']), 5), round(float(r['longitude']), 5)]
+                if not e['track'] or e['track'][-1] != ll:
+                    e['track'] = (e['track'] + [ll])[-40:]
+            except (KeyError, ValueError):
+                pass
+
+    def snapshot(self):
+        out = []
+        for name, e in sorted(self.st.items(), key=lambda kv: -kv[1]['last']):
+            r = e['rec']
+            out.append({'name': name, 'source': r.get('source'), 'heard': r.get('heard'), 'last': e['last'],
+                        'count': e['count'], 'symbol': r.get('symbol'), 'track': e['track'],
+                        'speed': r.get('speed'), 'course': r.get('course'), 'altitude': r.get('altitude'),
+                        'comment': (r.get('comment') or r.get('status') or '')[:120], 'level': r.get('level')})
+        return {'packets': self.packets, 'stations': out[:300]}
+
+
+def tail(path, n):
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 12000))
+            return f.read().decode('utf-8', 'replace').splitlines()[-n:]
+    except OSError:
+        return []
+
+
+def serve():
+    d = rtdir()
+    with open(os.path.join(d, 'server.pid'), 'w') as f:      # pid and the version of digi-radio it runs
+        f.write('%d %r' % (os.getpid(), code_version()))
+    lock, sensors, aprs, remotes = threading.Lock(), Sensors(), Aprs(), Remotes()
+
+    def state():
+        try:
+            mode = json.load(open(os.path.join(d, 'mode.json')))
+        except (OSError, ValueError):
+            mode = {'mode': 'idle', 'detail': '', 'since': None}
+        out = {'mode': mode, 'running': running_programs(), 'now': time.time(), 'data': None, 'log': []}
+        m = mode.get('mode')
+        with lock:
+            if m == 'adsb':
+                try:
+                    out['data'] = json.load(open(os.path.join(d, 'adsb', 'aircraft.json')))
+                except (OSError, ValueError):
+                    out['data'] = {'aircraft': []}
+                out['log'] = tail(os.path.join(d, 'adsb.log'), 8)
+            elif m == 'sensors':
+                sensors.update(os.path.join(d, 'sensors.jsonl'))
+                out['data'] = sensors.snapshot()
+                out['log'] = tail(os.path.join(d, 'sensors.log'), 8)
+            elif m == 'remotes':
+                remotes.update(os.path.join(d, 'remotes.log'))
+                out['data'] = remotes.snapshot()
+                out['log'] = []                      # the log IS the analyzer's output; it is parsed, not shown raw
+            elif m == 'aprs':
+                aprs.update(os.path.join(d, 'aprs-log'))
+                out['data'] = aprs.snapshot()
+                out['log'] = tail(os.path.join(d, 'aprs.log'), 40)
+            elif m == 'sat':
+                try:
+                    cur = open(os.path.join(d, 'sat-current')).read().strip()
+                    out['data'] = json.load(open(os.path.join(cur, 'capture.json')))
+                except (OSError, ValueError):
+                    out['data'] = None
+                out['log'] = tail(os.path.join(d, 'sat.log'), 6)
+            elif m == 'ais':
+                try:
+                    out['data'] = json.load(open(os.path.join(d, 'ais', 'ships.json')))
+                except (OSError, ValueError):
+                    out['data'] = {'ships': []}
+                out['log'] = tail(os.path.join(d, 'ais-catcher.log'), 8)
+            elif m == 'survey':
+                try:
+                    out['data'] = json.load(open(os.path.join(d, 'survey.json')))
+                except (OSError, ValueError):
+                    out['data'] = None
+                out['log'] = tail(os.path.join(d, 'survey.log'), 6)
+        return out
+
+    if SHARE not in sys.path:
+        sys.path.insert(0, SHARE)
+    import radio_hub                          # the page, its commands, the status bar, the radar and P25 calls
+    radio_hub.serve(state, PORT, SHARE, LEAFLET, d, os.path.abspath(__file__), radio_bands(), dict(os.environ),
+                    {}, OP25_PORT, OP25_TAGS, os.path.join(as_user()[0].pw_dir, BROWSER_DIR))
+
+
+# ---------------------------------------------------------------- main
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'):
+        print(__doc__.strip())
+        return 0
+    as_root = os.geteuid() == 0
+    if sys.argv[1] in ('_serve', '_survey'):  # the page server and the scan run as the desktop user only
+        return 1 if as_root else serve() if sys.argv[1] == '_serve' else survey()
+    if as_root and not os.environ.get('DIGI_RADIO_ROOT_DONE'):
+        if sys.argv[1] not in ('status', 'open'):
+            stop_sdr_users(True)                  # root can stop the readsb service; the rest runs as the user
+        pw, env = as_user()
+        return subprocess.call(['sudo', '-u', USER, '--preserve-env=HOME,USER,LOGNAME,DISPLAY,XDG_RUNTIME_DIR,'
+                                'DBUS_SESSION_BUS_ADDRESS,PATH,DIGI_RADIO_ROOT_DONE', sys.executable,
+                                os.path.abspath(__file__)] + sys.argv[1:], env=env)
+    pw, env = as_user()
+    env = dict(os.environ, **{k: v for k, v in env.items() if k != 'DIGI_RADIO_ROOT_DONE'})
+    cmd = sys.argv[1].lower()
+    if cmd == 'status':
+        try:
+            mode = json.load(open(os.path.join(rtdir(), 'mode.json')))
+        except (OSError, ValueError):
+            mode = {'mode': 'idle', 'detail': ''}
+        progs = running_programs()
+        print('radio: %s %s' % (mode.get('mode'), mode.get('detail', '')))
+        print('programs holding the SDR: %s' % (' '.join(progs) or 'none'))
+        print('radio page: %s' % ('serving ' + URL if server_up() else 'not running'))
+        return 0
+    if cmd == 'stop':
+        stop_sdr_users(False)
+        close_window(env)
+        set_mode('idle')
+        print('radio stopped; SDR++, decoders and the radio window closed')
+        return 0
+    if cmd == 'open':                          # the Select key: show the radio app, or hide it if it is in front
+        screen = sys.argv[2].lower() if len(sys.argv) > 2 else ''
+        if screen and not re.fullmatch(r'[a-z]{2,12}', screen):
+            say('digi-radio: open [screen], e.g. open police', popup=True)
+            return 2
+        if not ensure_server(env):
+            say('The radio page did not start; see %s/server.log' % rtdir(), popup=True)
+            return 4
+        if screen:                             # a menu entry for one screen: show it on that screen, never hide
+            try:
+                with open(os.path.join(rtdir(), 'page-goto'), 'w') as f:
+                    f.write(screen + '\n')
+            except OSError:
+                pass
+            print('radio window %s on %s (%s)' % (show_window(env), screen, URL))
+            return 0
+        front = run('xdotool', 'getactivewindow', 'getwindowname', env=env).stdout.strip() if have('xdotool') else ''
+        if front.startswith('Spectral'):
+            for w in run('xdotool', 'search', '--name', '^Spectral', env=env).stdout.split():
+                run('xdotool', 'windowminimize', w, env=env)
+            print('radio window hidden')
+            return 0
+        print('radio window %s (%s)' % (show_window(env), URL))
+        return 0
+    if cmd == 'quiet':
+        stop_sdr_users(False)
+        set_mode('idle')
+        print('radio stopped; the radio window stays')
+        return 0
+    if cmd == 'listen':
+        bands, a = radio_bands(), [x.lower() for x in sys.argv[2:]]
+        modes = ('wfm', 'nfm', 'am', 'usb', 'lsb', 'cw', 'dsb', 'raw')
+        if a[:1] == ['tune']:
+            try:
+                mhz = float(a[1])
+                if not 0.5 <= mhz <= 1766:
+                    raise ValueError
+                if len(a) > 2 and a[2] not in modes:
+                    raise ValueError
+            except (IndexError, ValueError):
+                say('digi-radio: listen tune MHz [%s] (0.5 to 1766 MHz)' % '|'.join(modes), popup=True)
+                return 2
+            return listen(env, ['tune', '%.5f' % mhz] + a[2:3], '%s MHz' % mhz_text(mhz))
+        if not a or a[:1] == ['resume']:
+            return listen(env, ['resume'], 'where it stopped')
+        if a[:1] == ['group']:
+            try:
+                gid = a[1]
+                if not re.fullmatch(r'[a-z0-9_-]{1,24}', gid):
+                    raise ValueError
+                n = int(a[2]) if len(a) > 2 else 0
+                if n < 0:
+                    raise ValueError
+            except (IndexError, ValueError):
+                say('digi-radio: listen group GROUP [n]', popup=True)
+                return 2
+            return listen(env, ['group', gid, str(n)], 'list %s' % gid)
+        band = a[0]
+        try:
+            if band not in bands:
+                raise ValueError
+            n = int(a[1]) if len(a) > 1 else bands[band]['def']
+            if not 0 <= n < len(bands[band]['ch']):
+                raise ValueError
+        except ValueError:
+            say('digi-radio: listen [%s] [channel 0 to n-1], or listen tune MHz' % '|'.join(bands), popup=True)
+            return 2
+        return listen(env, ['group', band, str(n), '%.5f' % bands[band]['ch'][n][0]], bands[band]['label'])
+    if cmd == 'p25':
+        site = sys.argv[2].lower() if len(sys.argv) > 2 else ''
+        if site == 'cc':                      # a site from the Police screen's list: its frequencies, the likeliest first
+            try:
+                fs = [float(x) for x in (sys.argv[3] if len(sys.argv) > 3 else '').split(',') if x.strip()]
+                if not 1 <= len(fs) <= 24 or not all(136.0 <= f <= 1000.0 for f in fs):
+                    raise ValueError
+            except ValueError:
+                say('digi-radio: p25 cc MHz,MHz,... [cqpsk|fsk4] [name] (1 to 24 frequencies)', popup=True)
+                return 2
+            demod = sys.argv[4].lower() if len(sys.argv) > 4 else 'cqpsk'
+            name = ' '.join(sys.argv[5:])[:60] or 'P25 site'
+            if demod not in ('cqpsk', 'fsk4'):
+                say('digi-radio: p25 cc MHz,MHz,... [cqpsk|fsk4] [name]', popup=True)
+                return 2
+            return op25(env, ('cc', name, ','.join('%.5f' % f for f in fs)), demod)
+        say('digi-radio: p25 cc MHz,MHz,... [cqpsk|fsk4] [name]; the Police screen (digi-radio open police) lists the '
+            'P25 sites near the kit', popup=True)
+        return 2
+    if cmd == 'dv':
+        try:
+            mhz = float(sys.argv[2])
+            if not 136.0 <= mhz <= 1000.0:
+                raise ValueError
+        except (IndexError, ValueError):
+            say('digi-radio: dv MHz [name], 136 to 1000 MHz; the Police screen (digi-radio open police) lists the DMR '
+                'licences near the kit', popup=True)
+            return 2
+        name = re.sub(r'[^\w .,&/()+-]', '', ' '.join(sys.argv[3:]))[:60].strip() or 'DMR channel'
+        return dv(env, mhz, name)
+    if cmd in ('cb', 'frs'):
+        table, first, dmode, blist, note = {'cb': (CB, 19, 'am', CB_LIST, CB_NOTE), 'frs': (FRS, 1, 'nfm', FRS_LIST, {})}[cmd]
+        try:
+            ch = int(sys.argv[2]) if len(sys.argv) > 2 else first
+            if ch not in table:
+                raise ValueError
+        except ValueError:
+            say('digi-radio: a %s channel is a number from 1 to %d' % (cmd.upper(), len(table)), popup=True)
+            return 2
+        mode = sys.argv[3].lower() if len(sys.argv) > 3 else dmode
+        if mode not in MODES:
+            say('digi-radio: mode must be one of %s' % ' '.join(MODES))
+            return 2
+        stop_sdr_users(False)
+        if not sdr_power_on():
+            say('The SDR is not on USB. Switch it on in the AIO tray (or: aiov2_ctl SDR on).', popup=True)
+            return 3
+        label = '%s %d%s, %s MHz %s' % (cmd.upper(), ch, ' (%s)' % note[ch] if ch in note else '', mhz_text(table[ch]),
+                                         mode.upper())
+        return sdrpp(env, pw, table[ch], mode, label=label, bands=blist)
+    if cmd in ('adsb', 'sensors', 'aprs', 'survey', 'ais', 'sat', 'remotes'):
+        arg = sys.argv[2] if len(sys.argv) > 2 else None
+        if cmd in ('sensors', 'remotes') and arg:
+            try:
+                if not 24 <= float(arg) <= 1766:
+                    raise ValueError
+            except ValueError:
+                say('digi-radio: "%s" is not a frequency between 24 and 1766 MHz' % arg, popup=True)
+                return 2
+        stop_sdr_users(False)
+        if not sdr_power_on() and cmd != 'survey':
+            say('The SDR is not on USB. Switch it on in the AIO tray (or: aiov2_ctl SDR on).', popup=True)
+            return 3
+        ok = start_tool(env, cmd, arg)
+        if not ensure_server(env):
+            say('The radio page did not start; see %s/server.log' % rtdir(), popup=True)
+            return 4
+        how = show_window(env) if cmd != 'sat' else 'left as it was'   # a pass recorded on its own: no window
+        print('%s %s; radio window %s (%s)' % (cmd, 'running' if ok else 'NOT running', how, URL))
+        return 0 if ok else 1
+    try:
+        mhz = float(cmd)
+    except ValueError:
+        say('digi-radio: "%s" is not a frequency in MHz or a tool name (open, listen, quiet, cb, frs, p25, dv, adsb, ais, sat, sensors, remotes, aprs, survey, stop, status)' % cmd)
+        return 2
+    if not 24 <= mhz <= 1766:
+        say('digi-radio: %.4f MHz is outside what the AIO radio tunes (about 24 to 1766 MHz)' % mhz, popup=True)
+        return 2
+    mode = sys.argv[2].lower() if len(sys.argv) > 2 else ('wfm' if 87.5 <= mhz <= 108 else 'am' if 108 <= mhz <= 137 else 'nfm')
+    if mode not in MODES:
+        say('digi-radio: mode must be one of %s' % ' '.join(MODES))
+        return 2
+    stop_sdr_users(False)
+    if not sdr_power_on():
+        say('The SDR is not on USB. Switch it on in the AIO tray (or: aiov2_ctl SDR on).', popup=True)
+        return 3
+    return sdrpp(env, pw, mhz, mode)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

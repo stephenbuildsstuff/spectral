@@ -1,0 +1,972 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-phone-web: Spectral in a browser on another device ("Web Access"; job 363; full access 364; Ethernet 367).
+
+Serves on up to two adapters chosen in the kit's Settings, over HTTPS with the kit's own certificate, port 8090. With
+nothing chosen it uses the wired Ethernet and the phone link (the phone's hotspot over Bluetooth) and not Wi-Fi; Wi-Fi
+is served only when it is picked. It follows the links (binds when an address appears, rebinds when it changes, closes
+when it goes) and writes where it serves to serving.json for the kit's Settings. It runs as the desktop user and passes
+the browser's requests to the kit's own page server (127.0.0.1:8090), which keeps listening on the kit only.
+
+The port is open on the chosen adapters whether or not Web Access is: while it is closed, what answers is the "off"
+page and the certificate's install page, and nothing of Spectral.
+
+Access is OFF until it is opened from the kit's Settings ("Web Access", for a set time; written to remote.json, closes
+by itself). While it is closed, every request gets only the "off" page / a 503. While it is open, two gates stand in
+front of full access, so a phone or computer can do everything the kit's own Spectral screen can:
+  - Pairing (the kit): a device without a pass gets a small page. "Show a code" puts a 6-digit code on the kit's screen
+    for 2 minutes (the kit's page shows it; 5 tries per code); typed on the device, it gives it a pass (a cookie kept
+    for a year; Secure on HTTPS). The kit keeps only the pass's SHA-256. Forget every device: digi-phone-web --forget.
+  - Login (a password the operator sets): a paired device must enter the kit password once to become "full". Set it on the kit
+    with "digi-phone-web --set-pass" (typed by hand, kept as a PBKDF2 hash, 0600); if none is set, the first paired
+    device is asked to create one. 5 wrong tries lock login for 15 minutes. "Once per device": it stays full until
+    it is forgotten. Nobody but the operator types the password, and the kit keeps only its hash.
+  - A full device's commands (POST /api/do) and reads (GET /api/*, /leaflet/*, /tiles/*, /icon.svg) are passed to the kit's page
+    server with the kit's own token (which never reaches the browser) — full parity, bounded to Spectral's own actions,
+    never a shell. The transmit tools still use the kit's own target picker and time limit. Sensitive actions
+    (transmit, deletes, the job vault and lab switch, the receiver's network audio/remote) are noted in the log.
+  - What the kit's page server answers is passed on as it is, except: the pairing code is taken out of the state, and
+    the page's own viewport report is not passed on (it is the kit's screen's).
+The log (stdout, the journal) has events, action names and counts only: no passwords, addresses or names.
+
+  digi-phone-web                 run (the service)
+  digi-phone-web --set-pass      set or change the Web Access password (typed by hand on the kit)
+  digi-phone-web --forget        forget every paired device (they pair and log in again)
+  digi-phone-web --bind ADDR [--tls]   run on ADDR only, HTTPS with --tls (tests)
+"""
+import getpass, gzip, hashlib, hmac, http.client, http.server, json, os, re, secrets, socket, ssl, subprocess, sys, threading, time
+
+PORT = 8090
+KIT = ('127.0.0.1', 8090)
+KIT_HOST = '127.0.0.1:8090'
+STATE_DIR = os.environ.get('DIGI_PHONE_STATE', '/var/lib/digitalis-phone')
+RUN_DIR = os.environ.get('DIGI_PHONE_RUN', '/run/digitalis-phone')
+TOKENS = os.path.join(STATE_DIR, 'tokens.json')
+PAIR = os.path.join(RUN_DIR, 'pair.json')
+REMOTE = os.path.join(RUN_DIR, 'remote.json')            # the Web Access window (the kit's Settings writes it; we serve only while open)
+SERVING = os.path.join(RUN_DIR, 'serving.json')          # where we serve now, for the kit's Settings to show (job 367)
+CERT = os.path.join(STATE_DIR, 'tls-cert.pem')           # what the web server presents: good for the kit's own addresses only
+KEY = os.path.join(STATE_DIR, 'tls-key.pem')             # its key (0600). It can sign nothing: CERT is not a certificate authority
+CA_CERT = os.path.join(STATE_DIR, 'tls-ca.pem')          # what a device installs to trust CERT. Its key no longer exists (make_cert)
+LEAF_DAYS = 820                                          # Apple accepts a web server's certificate for at most 825 days
+CA_DAYS = 3650
+NO_NAME = 'spectral-kit.invalid'                         # the one website name the installed certificate may vouch for: none that exists
+MAX_SAN = 8                                              # addresses one certificate covers (the ones in use now come first)
+ADAPTERS = os.path.join(STATE_DIR, 'adapters.json')      # which two adapters Web Access serves (persists across reboots)
+WIRED = re.compile(r'^(eth|en)[0-9a-z]*$')               # wired Ethernet: eth0, end0, enp1s0, eno1, enx<mac>
+WIFI = re.compile(r'^wl[0-9a-z]*$')                      # Wi-Fi: wlan0, wlp2s0, wlx<mac>
+SKIP_IFC = re.compile(r'^(lo|docker|veth|br-|virbr|tap|tun|nm-|p2p-)|mon$')  # never a Web Access adapter: loopback, Wi-Fi monitor, bridges, virtual
+SHARE = os.environ.get('DIGI_PHONE_SHARE', '/usr/local/share/digi-radio/phone')
+COOKIE = 'spt'
+CODE_SECS, CODE_TRIES = 120, 5
+LOCK_CODES, LOCK_SECS = 3, 900                           # 3 codes used up by wrong tries within 15 minutes: no pairing for 15
+
+ADMINPASS = os.path.join(STATE_DIR, 'adminpass.json')    # the kit password for phone login, as a PBKDF2 hash (0600)
+PBKDF2_ITERS = 240000
+LOGIN_TRIES, LOGIN_LOCK = 5, 900                         # 5 wrong passwords in a row: login closed for 15 minutes
+# sensitive actions worth a line in the log when a full phone sends them (names only, never their arguments)
+NOTABLE = {'wa_stop', 'sniff', 'sniff_stop', 'monitor', 'net_scan', 'net_stop', 'net_vault', 'net_lab',
+           'rec_del', 'sat_del', 'wireshark', 'kismet_page', 'launch', 'screen', 'phone_remote', 'phone_adapters',
+           'rm_save', 'rm_forget', 'files_note', 'files_shred', 'tx_send', 'rec_trim', 'cw_on', 'cw_off'}
+lock = threading.Lock()
+
+OFF_PAGE = b'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Spectral">
+<meta name="theme-color" content="#0b0b14"><link rel="apple-touch-icon" href="/phone/icon-180.png"><link rel="manifest" href="/phone/manifest.webmanifest">
+<title>Spectral \xc2\xb7 access off</title>
+<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;
+padding:max(28px,env(safe-area-inset-top)) 26px max(24px,env(safe-area-inset-bottom));background:#0b0b14;color:#e6e6ff;font:17px/1.5 -apple-system,system-ui,sans-serif}
+h1{margin:0 0 4px;font-size:26px;letter-spacing:.06em;color:#05d9e8}.bar{height:2px;margin:12px 0 26px;background:linear-gradient(90deg,#ff3da6,#a526ff,#5ae6f2)}
+.off{color:#ff3da6;font-weight:700}p{margin:0 0 16px}.muted{color:#9a9ac4;font-size:15px}b{color:#e6e6ff}</style></head><body>
+<h1>Spectral</h1><div class="bar"></div>
+<p>Web Access is <span class="off">off</span>.</p>
+<p class="muted">Open it on the kit: <b>Settings &rarr; Web Access</b>, and choose how long. This page comes back on by itself when you do.</p>
+<script>setTimeout(function(){location.reload();},8000);</script>
+</body></html>
+'''
+
+# "Trust this kit": how to install the kit's certificate so the browser stops warning on the Ethernet (HTTPS) page.
+# Served unauthenticated and whether or not Web Access is open — the certificate is public (the server already hands it
+# to anyone who connects); only the private key is secret, and that is never served. __FP__ is the certificate's SHA-256.
+CERT_HELP = '''<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b14"><title>Trust this kit · Spectral</title>
+<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;
+padding:max(28px,env(safe-area-inset-top)) 26px max(24px,env(safe-area-inset-bottom));background:#0b0b14;color:#e6e6ff;font:17px/1.5 -apple-system,system-ui,sans-serif}
+h1{margin:0 0 4px;font-size:24px;letter-spacing:.06em;color:#05d9e8}
+.bar{height:2px;margin:12px 0 22px;background:linear-gradient(90deg,#ff3da6,#a526ff,#5ae6f2)}
+h2{font-size:17px;color:#05d9e8;margin:22px 0 6px}p{margin:0 0 14px}.muted{color:#9a9ac4;font-size:15px}
+b{color:#e6e6ff}ol{margin:0 0 14px;padding-left:22px}li{margin:0 0 6px}
+a.dl{display:inline-block;margin:2px 0 18px;padding:12px 20px;background:#05d9e8;color:#05101a;font-weight:700;text-decoration:none;border-radius:8px}
+code{color:#5ae6f2;font-size:13px;word-break:break-all;background:#161628;padding:2px 6px;border-radius:5px}</style></head><body>
+<h1>Trust this kit</h1><div class="bar"></div>
+<p>Your browser warns because the kit signs its own HTTPS. Install the kit&rsquo;s certificate once and the warning goes away on this device. It is limited to <b>this kit&rsquo;s address</b>, and it cannot be made to vouch for anything else: the key that created it was destroyed on the kit as soon as it had signed the kit&rsquo;s own page. You can remove it anytime.</p>
+<a class="dl" href="/cert.pem" download="spectral-kit.crt">Download the certificate</a>
+<p class="muted">Fingerprint (SHA-256) &mdash; check it matches the kit&rsquo;s <b>Settings &rarr; Web Access</b>:<br><code>__FP__</code></p>
+<h2>iPhone / iPad</h2>
+<ol><li>Tap <b>Download the certificate</b>, then <b>Allow</b>.</li>
+<li>Open <b>Settings &rarr; Profile Downloaded</b> (near the top), tap <b>Install</b>, enter your passcode, then <b>Install</b> again.</li>
+<li>Go to <b>Settings &rarr; General &rarr; About &rarr; Certificate Trust Settings</b> and turn on <b>Spectral kit</b>.</li></ol>
+<h2>Mac</h2>
+<ol><li>Download the certificate, then open the file (it opens <b>Keychain Access</b>).</li>
+<li>Double-click <b>Spectral kit</b>, expand <b>Trust</b>, set <b>When using this certificate</b> to <b>Always Trust</b>, then close the window and enter your password.</li></ol>
+<h2>Android / Chrome</h2>
+<ol><li>Download the certificate.</li>
+<li>Open <b>Settings &rarr; Security &rarr; Encryption &amp; credentials &rarr; Install a certificate &rarr; CA certificate</b>, then pick the downloaded file.</li></ol>
+<p class="muted">To remove it later: iPhone &mdash; delete the profile in Settings; Mac &mdash; delete it in Keychain Access; Android &mdash; Settings &rarr; Security &rarr; user credentials.</p>
+</body></html>
+'''
+
+
+def cert_help(fp):
+    return CERT_HELP.replace('__FP__', fp or 'unavailable').encode('utf-8')
+
+
+def remote_on():
+    """True while the phone-access window is open (set from the kit's Settings; closes by itself when the time is up)."""
+    try:
+        with open(REMOTE) as f:
+            return float(json.load(f).get('until', 0)) > time.time()
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def log(msg):
+    print('%s %s' % (time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), msg), flush=True)
+
+
+def note_line(a):
+    """A short log line for a sensitive command from a full phone, else None (names only, never their arguments)."""
+    if not isinstance(a, dict):
+        return None
+    what = a.get('a')
+    if what == 'wa_run':
+        return 'audit (transmit) run: %s' % a.get('action')
+    if what == 'lcmd':
+        c = a.get('c') if isinstance(a.get('c'), dict) else {}
+        if c.get('cmd') in ('stream', 'remote'):
+            return 'receiver %s control' % c.get('cmd')
+        return None
+    if what in NOTABLE:
+        return 'action: %s' % what
+    return None
+
+
+# ------------------------------------------------------------------ passes (the kit keeps only their SHA-256)
+def _load():
+    try:
+        with open(TOKENS) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(d):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = TOKENS + '.new'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(d, f)
+    os.replace(tmp, TOKENS)
+    if os.geteuid() == 0:                                  # --forget run as root: the file stays the service's
+        st = os.stat(STATE_DIR)
+        os.chown(TOKENS, st.st_uid, st.st_gid)
+
+
+def _tok_hash(cookie_header):
+    m = re.search(r'(?:^|;\s*)%s=([A-Za-z0-9_-]{20,80})' % COOKIE, cookie_header or '')
+    return hashlib.sha256(m.group(1).encode()).hexdigest() if m else None
+
+
+def pass_ok(cookie_header):
+    """True when the phone is paired (its pass is on file)."""
+    h = _tok_hash(cookie_header)
+    if not h:
+        return False
+    with lock:
+        return h in _load()
+
+
+def pass_full(cookie_header):
+    """True when the phone is paired and has logged in: full access."""
+    h = _tok_hash(cookie_header)
+    if not h:
+        return False
+    with lock:
+        rec = _load().get(h)
+    return isinstance(rec, dict) and bool(rec.get('full'))
+
+
+def mark_full(cookie_header):
+    """Mark a paired phone full (after it logs in). False if it is not paired."""
+    h = _tok_hash(cookie_header)
+    if not h:
+        return False
+    with lock:
+        d = _load()
+        rec = d.get(h)
+        if rec is None:
+            return False
+        if not isinstance(rec, dict):                      # a pass from an older build (the value was just the kind)
+            rec = {'kind': rec}
+        rec['full'] = int(time.time())
+        d[h] = rec
+        _save(d)
+    return True
+
+
+def pass_new(kind):
+    tok = secrets.token_urlsafe(32)
+    with lock:
+        d = _load()
+        d[hashlib.sha256(tok.encode()).hexdigest()] = {'t': int(time.time()), 'kind': kind}
+        _save(d)
+    return tok
+
+
+# ------------------------------------------------------------------ the kit password for phone login (a PBKDF2 hash)
+def admin_isset():
+    try:
+        with open(ADMINPASS) as f:
+            d = json.load(f)
+        return bool(d.get('salt') and d.get('hash'))
+    except (OSError, ValueError):
+        return False
+
+
+def admin_set(pw):
+    salt = secrets.token_bytes(16)
+    h = hashlib.pbkdf2_hmac('sha256', pw.encode(), salt, PBKDF2_ITERS)
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = ADMINPASS + '.new'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump({'salt': salt.hex(), 'hash': h.hex(), 'iters': PBKDF2_ITERS}, f)
+    os.replace(tmp, ADMINPASS)
+    if os.geteuid() == 0:                                  # --set-pass run as root: the file stays the service's
+        st = os.stat(STATE_DIR)
+        os.chown(ADMINPASS, st.st_uid, st.st_gid)
+
+
+def admin_check(pw):
+    try:
+        with open(ADMINPASS) as f:
+            d = json.load(f)
+        salt, want, iters = bytes.fromhex(d['salt']), bytes.fromhex(d['hash']), int(d.get('iters', PBKDF2_ITERS))
+    except (OSError, ValueError, KeyError):
+        return False
+    h = hashlib.pbkdf2_hmac('sha256', (pw or '').encode(), salt, iters)
+    return hmac.compare_digest(h, want)
+
+
+class Login:
+    """A simple lockout for phone logins: LOGIN_TRIES wrong in a row closes login for LOGIN_LOCK seconds."""
+    def __init__(self):
+        self.fails, self.locked_until = 0, 0.0
+
+    def locked(self):
+        return max(0, int(self.locked_until - time.time()))
+
+    def wrong(self):
+        with lock:
+            self.fails += 1
+            if self.fails >= LOGIN_TRIES:
+                self.locked_until, self.fails = time.time() + LOGIN_LOCK, 0
+
+    def ok(self):
+        with lock:
+            self.fails = 0
+
+
+login = Login()
+MIN_PASS = 8
+
+
+# ------------------------------------------------------------------ the pairing code (shown on the kit's screen)
+class Pairing:
+    def __init__(self):
+        self.code, self.until, self.tries, self.last = None, 0.0, 0, 0.0
+        self.burnt, self.locked_until = [], 0.0            # when codes were used up by wrong tries
+
+    def _write(self):
+        os.makedirs(RUN_DIR, exist_ok=True)
+        if self.code is None:
+            try:
+                os.unlink(PAIR)
+            except OSError:
+                pass
+            return
+        tmp = PAIR + '.new'
+        with open(tmp, 'w') as f:
+            json.dump({'code': self.code, 'until': self.until}, f)
+        os.chmod(tmp, 0o600)                               # this and the page server both run as the kit's user
+        os.replace(tmp, PAIR)
+
+    def start(self):
+        with lock:
+            now = time.time()
+            if now < self.locked_until:
+                return False, -int(self.locked_until - now)        # locked: how long still (negative)
+            if self.code and now < self.until:
+                return True, int(self.until - now)                 # one code at a time: the same one again
+            if now - self.last < 5:
+                return False, 0
+            self.code, self.until, self.tries, self.last = '%06d' % secrets.randbelow(10 ** 6), now + CODE_SECS, 0, now
+            self._write()
+            return True, CODE_SECS
+
+    def finish(self, code):
+        with lock:
+            if not self.code or time.time() > self.until:
+                self.code = None
+                self._write()
+                return False, 'no code is showing: tap "Show a code" again'
+            self.tries += 1
+            if secrets.compare_digest(str(code), self.code):
+                self.code = None
+                self._write()
+                return True, ''
+            if self.tries >= CODE_TRIES:
+                self.code = None
+                self._write()
+                now = time.time()
+                self.burnt = [t for t in self.burnt if now - t < LOCK_SECS] + [now]
+                if len(self.burnt) >= LOCK_CODES:
+                    self.locked_until, self.burnt = now + LOCK_SECS, []
+                    log('pairing: locked for %d minutes after %d codes used up by wrong tries' % (LOCK_SECS // 60, LOCK_CODES))
+                    return False, 'too many wrong codes: pairing is closed for %d minutes' % (LOCK_SECS // 60)
+                return False, 'wrong %d times: that code is gone; tap "Show a code" again' % CODE_TRIES
+            return False, 'not that code: %d tries left' % (CODE_TRIES - self.tries)
+
+
+pairing = Pairing()
+
+
+# ------------------------------------------------------------------ the kit's page server
+class Kit:
+    def __init__(self):
+        self.token = None
+
+    def request(self, method, path, body=None, headers=None, timeout=20):
+        c = http.client.HTTPConnection(*KIT, timeout=timeout)
+        try:
+            h = {'Host': KIT_HOST}
+            h.update(headers or {})
+            c.request(method, path, body=body, headers=h)
+            r = c.getresponse()
+            return r.status, r.getheader('Content-Type') or 'application/octet-stream', r.read()
+        finally:
+            c.close()
+
+    def open_stream(self, path, timeout=30):
+        """Open a GET to the kit and hand back (connection, response) so the caller can read it in a loop (audio)."""
+        c = http.client.HTTPConnection(*KIT, timeout=timeout)
+        c.request('GET', path, headers={'Host': KIT_HOST})
+        return c, c.getresponse()
+
+    def page(self):
+        st, ct, body = self.request('GET', '/')
+        if st == 200:
+            m = re.search(rb'<meta name="digi-token" content="([0-9a-f]{16,64})">', body)
+            if m:
+                self.token = m.group(1).decode()
+        return st, body
+
+    def act(self, raw):
+        for attempt in (1, 2):
+            if not self.token:
+                self.page()
+            st, ct, body = self.request('POST', '/api/do', raw, {'Content-Type': 'application/json',
+                                                                  'Origin': 'http://' + KIT_HOST,
+                                                                  'X-Digi-Token': self.token or ''})
+            if st != 403 or attempt == 2:
+                return st, ct, body
+            self.token = None                                   # the page server was restarted: a new token
+
+
+kit = Kit()
+
+
+def phone_layer():
+    out = {}
+    for name in ('phone.css', 'phone.js', 'pair.html', 'login.html', 'icon-180.png', 'manifest.webmanifest'):
+        try:
+            with open(os.path.join(SHARE, name), 'rb') as f:
+                out[name] = f.read()
+        except OSError:
+            out[name] = b''
+    return out
+
+
+def dress(page, layer):
+    """The kit's page for the phone: its token out, the phone layer in."""
+    page = re.sub(rb'(<meta name="digi-token" content=")[0-9a-f]{16,64}(">)', rb'\1phone\2', page)
+    head = (b'<meta name="digi-phone" content="1">\n<meta name="apple-mobile-web-app-capable" content="yes">\n'
+            b'<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
+            b'<meta name="apple-mobile-web-app-title" content="Spectral">\n<link rel="apple-touch-icon" href="/phone/icon-180.png">\n'
+            b'<link rel="manifest" href="/phone/manifest.webmanifest">\n<style id="phone-css">\n' + layer['phone.css'] + b'\n</style>\n')
+    page = page.replace(b'</head>', head + b'</head>', 1)
+    page = page.replace(b'width=device-width, initial-scale=1"', b'width=device-width, initial-scale=1, viewport-fit=cover"', 1)
+    return page.replace(b'</body>', b'<script id="phone-js">\n' + layer['phone.js'] + b'\n</script>\n</body>', 1)
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version = 'Spectral-phone'
+    sys_version = ''
+    protocol_version = 'HTTP/1.1'
+    timeout = 60                                         # an idle or stalled connection cannot hold a thread forever
+
+    def setup(self):
+        if isinstance(self.request, ssl.SSLSocket):        # Ethernet (HTTPS): the handshake here, not in the accept loop
+            self.request.settimeout(self.timeout)
+            self.request.do_handshake()
+        super().setup()
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype, extra=None, compress=False):
+        if compress and len(body) > 600 and 'gzip' in (self.headers.get('Accept-Encoding') or ''):
+            body = gzip.compress(body, 6)
+            extra = dict(extra or {}, **{'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'})
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(body)
+
+    def host_ok(self):
+        h = self.headers.get('Host', '')
+        return h in (self.server.addr, '%s:%d' % (self.server.addr, self.server.server_address[1]))
+
+    def body(self, limit):
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            return None
+        if not 0 <= n <= limit:
+            return None
+        return self.rfile.read(n)
+
+    def do_GET(self):
+        if not self.host_ok():
+            return self.send(403, b'forbidden', 'text/plain')
+        path, _, query = self.path.partition('?')
+        layer = self.server.layer
+        if path == '/phone/icon-180.png':
+            return self.send(200, layer['icon-180.png'], 'image/png')
+        if path == '/phone/manifest.webmanifest':
+            return self.send(200, layer['manifest.webmanifest'], 'application/manifest+json')
+        if path == '/cert.pem':                             # the kit's certificate, to install so the browser trusts it
+            try:                                            # public (the server already presents it on every connection); the key is never served
+                pem = open(CA_CERT, 'rb').read()
+            except OSError:
+                return self.send(503, b'no certificate yet', 'text/plain')
+            return self.send(200, pem, 'application/x-x509-ca-cert',
+                             {'Content-Disposition': 'attachment; filename="spectral-kit.crt"'})
+        if path == '/cert':                                 # how to install it, per platform (works with access off, before pairing)
+            return self.send(200, cert_help(cert_fingerprint()), 'text/html; charset=utf-8', compress=True)
+        if not remote_on():                                 # the phone-access window is closed: only the "off" page
+            if path in ('/', '/index.html'):
+                return self.send(200, OFF_PAGE, 'text/html; charset=utf-8', {'X-Phone-Access': 'off'}, compress=True)
+            return self.send(503, b'phone access is off', 'text/plain', {'X-Phone-Access': 'off'})
+        ok = pass_ok(self.headers.get('Cookie'))
+        full = ok and pass_full(self.headers.get('Cookie'))
+        if path in ('/', '/index.html'):
+            if not ok:
+                return self.send(200, layer['pair.html'], 'text/html; charset=utf-8', compress=True)
+            if not full:
+                return self.send(200, layer['login.html'], 'text/html; charset=utf-8', compress=True)
+            try:
+                st, page = kit.page()
+            except OSError:
+                return self.send(503, 'Spectral is not running on the kit. Open it on the kit, then reload.'.encode(), 'text/plain; charset=utf-8')
+            if st != 200:
+                return self.send(502, b'the kit\'s page server did not answer', 'text/plain')
+            return self.send(200, dress(page, layer), 'text/html; charset=utf-8', compress=True)
+        if not ok:
+            return self.send(401, b'pair this phone first', 'text/plain')
+        if path == '/login/state':                         # the login page asks whether a password is set yet
+            return self.send(200, json.dumps({'setup': not admin_isset(), 'full': full, 'locked': login.locked()}).encode(), 'application/json')
+        if not full:
+            return self.send(401, b'log in for full access', 'text/plain')
+        if path == '/api/audio':                            # the receiver's sound: stream it straight through (never buffered)
+            try:
+                c, r = kit.open_stream('/api/audio')
+            except OSError:
+                return self.send(503, b'the kit is not answering', 'text/plain')
+            try:
+                if r.status != 200:
+                    return self.send(r.status, r.read() or b'audio unavailable', r.getheader('Content-Type') or 'text/plain')
+                self.send_response(200)
+                self.send_header('Content-Type', r.getheader('Content-Type') or 'audio/mpeg')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.end_headers()
+                while True:
+                    chunk = r.read(4096)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionError, OSError, ssl.SSLError):
+                pass
+            finally:
+                try:
+                    c.close()
+                except OSError:
+                    pass
+            return
+        if not (path.startswith('/api/') or path.startswith('/leaflet/') or path.startswith('/tiles/') or path == '/icon.svg') or '..' in path:
+            return self.send(404, b'not found', 'text/plain')
+        if path == '/api/state':
+            query = '&'.join(x for x in query.split('&') if x and not x.startswith('vp='))
+        try:
+            st, ct, body = kit.request('GET', path + ('?' + query if query else ''))
+        except OSError:
+            return self.send(503, b'{"err":"the kit\'s page server is not running"}', 'application/json')
+        if path == '/api/state' and st == 200:
+            try:
+                j = json.loads(body)
+                j.pop('pair', None)                            # the pairing code is for the kit's own screen
+                body = json.dumps(j, separators=(',', ':')).encode()
+            except ValueError:
+                pass
+        extra = {'Cache-Control': 'max-age=86400'} if path.startswith('/leaflet/') or path.startswith('/tiles/') else None
+        return self.send(st, body, ct, extra, compress=not ct.startswith('image/'))
+
+    def do_POST(self):
+        if not self.host_ok():
+            return self.send(403, b'forbidden', 'text/plain')
+        origin = self.headers.get('Origin')
+        if origin and origin not in ('%s://%s' % (self.server.scheme, self.headers.get('Host', '')),):
+            return self.send(403, b'forbidden', 'text/plain')
+        path = self.path.partition('?')[0]
+        if not remote_on():                                 # the phone-access window is closed: refuse everything
+            return self.send(503, json.dumps({'ok': False, 'msg': 'phone access is off — enable it on the kit (Settings)'}).encode(), 'application/json', {'X-Phone-Access': 'off'})
+        if path == '/pair/start':
+            ok, secs = pairing.start()
+            if ok:
+                log('pairing: a code is showing on the kit\'s screen for %d s' % secs)
+            msg = '' if ok else ('too many wrong codes: pairing is closed for %d more minutes' % (-secs // 60 + 1) if secs < 0 else 'one moment, then tap again')
+            return self.send(200 if ok else 429, json.dumps({'ok': ok, 'secs': max(secs, 0), 'msg': msg}).encode(), 'application/json')
+        if path == '/pair/finish':
+            raw = self.body(200)
+            try:
+                code = json.loads(raw or b'{}').get('code', '')
+            except (ValueError, AttributeError):
+                code = ''
+            code = re.sub(r'\D', '', str(code))[:6]
+            ok, why = pairing.finish(code)
+            if not ok:
+                log('pairing: a wrong or late code')
+                return self.send(200, json.dumps({'ok': False, 'msg': why}).encode(), 'application/json')
+            ua = self.headers.get('User-Agent') or ''
+            kind = 'iPhone' if 'iPhone' in ua else 'phone' if 'Mobile' in ua else 'computer'
+            tok = pass_new(kind)
+            log('pairing: a %s paired (%d paired now)' % (kind, len(_load())))
+            return self.send(200, b'{"ok":true}', 'application/json',
+                             {'Set-Cookie': '%s=%s; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict%s' % (
+                                 COOKIE, tok, '; Secure' if self.server.scheme == 'https' else '')})
+        if not pass_ok(self.headers.get('Cookie')):
+            return self.send(401, b'pair this phone first', 'text/plain')
+        if path == '/login':
+            return self.do_login()
+        if path != '/api/do' or self.headers.get('X-Digi-Token') != 'phone':
+            return self.send(403, b'forbidden', 'text/plain')
+        if not pass_full(self.headers.get('Cookie')):
+            return self.send(200, json.dumps({'ok': False, 'msg': 'log in for full access', 'login': True}).encode(), 'application/json')
+        raw = self.body(4096)
+        try:
+            a = json.loads(raw or b'')
+        except ValueError:
+            a = None
+        nl = note_line(a)                                   # full parity: everything is forwarded; the sensitive ones are noted
+        if nl:
+            log('phone: ' + nl)
+        try:
+            st, ct, body = kit.act(raw)
+        except OSError:
+            return self.send(503, b'{"ok":false,"msg":"the kit\'s page server is not running"}', 'application/json')
+        return self.send(st, body, ct)
+
+    def do_login(self):
+        """A paired phone logs in with the kit password (or creates it, if none is set), becoming full."""
+        raw = self.body(400)
+        try:
+            j = json.loads(raw or b'{}')
+            pw, create = str(j.get('pw', '')), bool(j.get('create'))
+        except (ValueError, AttributeError):
+            pw, create = '', False
+        lk = login.locked()
+        if lk:
+            return self.send(200, json.dumps({'ok': False, 'msg': 'too many wrong tries: wait %d min' % (lk // 60 + 1)}).encode(), 'application/json')
+        if not admin_isset():                               # no password yet: the first paired phone creates one
+            if not create:
+                return self.send(200, json.dumps({'ok': False, 'setup': True, 'msg': 'no password set yet'}).encode(), 'application/json')
+            if len(pw) < MIN_PASS:
+                return self.send(200, json.dumps({'ok': False, 'setup': True, 'msg': 'use at least %d characters' % MIN_PASS}).encode(), 'application/json')
+            admin_set(pw)
+            mark_full(self.headers.get('Cookie'))
+            log('a kit password was set from a paired device; that device now has full access')
+            return self.send(200, b'{"ok":true}', 'application/json')
+        if admin_check(pw):
+            login.ok()
+            mark_full(self.headers.get('Cookie'))
+            log('a paired device logged in: full access (%d paired)' % len(_load()))
+            return self.send(200, b'{"ok":true}', 'application/json')
+        login.wrong()
+        log('a wrong kit password from a paired device')
+        lk = login.locked()
+        return self.send(200, json.dumps({'ok': False, 'msg': 'too many wrong tries: wait %d min' % (lk // 60 + 1) if lk else 'wrong password'}).encode(), 'application/json')
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    addr, ifc, scheme = '', '', 'http'
+
+    def handle_error(self, request, client_address):
+        e = sys.exc_info()[1]
+        if isinstance(e, (ssl.SSLError, ConnectionError, socket.timeout, TimeoutError)):
+            return                                       # a dropped, slow or plain-HTTP-on-HTTPS connection: not worth a traceback
+        log('a request failed: %s' % e.__class__.__name__)
+
+
+def menu_label(ifc):
+    """A friendly name for an adapter in the kit's Settings dropdown, e.g. 'Ethernet (eth1)', 'Wi-Fi (wlan0)'."""
+    if ifc.startswith('bnep'):
+        base = 'Phone link'
+    elif WIFI.match(ifc):
+        base = 'Wi-Fi'
+    elif WIRED.match(ifc):
+        base = 'Ethernet'
+    elif ifc.startswith('usb'):
+        base = 'USB'
+    else:
+        base = 'Adapter'
+    return '%s (%s)' % (base, ifc)
+
+
+def iface_rank(ifc):
+    """Sort order for the dropdown and the default pick: Ethernet, then the phone link, then Wi-Fi, then the rest."""
+    return 0 if WIRED.match(ifc) else 1 if ifc.startswith('bnep') else 2 if WIFI.match(ifc) else 3
+
+
+def all_ifaces(out=None):
+    """Every adapter that could carry Web Access right now: {'ifc','addr','label'}. Loopback, Wi-Fi monitor interfaces
+    and virtual/bridge interfaces are left out. Ordered Ethernet, phone link, Wi-Fi, then the rest."""
+    if out is None:
+        try:
+            out = subprocess.run(['ip', '-4', '-o', 'addr', 'show'], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+    found = []
+    for m in re.finditer(r'^\d+:\s+(\S+)\s+inet\s+([\d.]+)/', out, re.M):
+        ifc, addr = m.group(1).split('@')[0], m.group(2)
+        if SKIP_IFC.search(ifc) or '.' in ifc or addr.startswith('169.254.'):   # skip virtual/bridge/VLAN interfaces and link-local (unconfigured) addresses
+            continue
+        found.append({'ifc': ifc, 'addr': addr, 'label': menu_label(ifc)})
+    found.sort(key=lambda a: (iface_rank(a['ifc']), a['ifc']))
+    return found
+
+
+def selected(cands):
+    """The two interface names Web Access serves on (a slot may be '' for off). From the saved choice; with none saved,
+    default to the wired Ethernet then the phone link (what it served before adapters were selectable) — never Wi-Fi
+    unless chosen. Returns exactly two entries."""
+    try:
+        sl = json.load(open(ADAPTERS)).get('slots')
+        if isinstance(sl, list):
+            sl = [str(x) for x in sl if isinstance(x, (str, int))][:2]
+            return (sl + ['', ''])[:2]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    eth = next((c['ifc'] for c in cands if iface_rank(c['ifc']) == 0), '')
+    bnep = next((c['ifc'] for c in cands if iface_rank(c['ifc']) == 1), '')
+    pref = [x for x in (eth, bnep) if x]           # the wired Ethernet, then the phone link; never Wi-Fi by default
+    return (pref + ['', ''])[:2]
+
+
+def link_addrs(out=None):
+    """{IPv4: (interface, 'https')} to serve on: the two chosen adapters that have an address right now. Every served
+    adapter is HTTPS (the kit's own certificate); Wi-Fi monitor and virtual interfaces are never candidates."""
+    cands = all_ifaces(out)
+    by = {c['ifc']: c['addr'] for c in cands}
+    want = {}
+    for ifc in selected(cands):
+        if ifc and ifc in by:
+            want[by[ifc]] = (ifc, 'https')
+    return want
+
+
+def _fingerprint(path):
+    try:
+        der = ssl.PEM_cert_to_DER_cert(open(path).read())
+    except (OSError, ValueError):
+        return None
+    return ':'.join('%02X' % b for b in hashlib.sha256(der).digest())
+
+
+def cert_fingerprint():
+    """The SHA-256 of the certificate a device INSTALLS (the one /cert.pem hands out): what Settings shows and the
+    install page repeats, so the two can be compared."""
+    return _fingerprint(CA_CERT)
+
+
+def served_fingerprint():
+    """The SHA-256 of the certificate the web server presents: what a browser shows in its warning before the kit's
+    certificate has been installed."""
+    return _fingerprint(CERT)
+
+
+def cert_days_left():
+    """Whole days until the web server's certificate runs out; -1 if it cannot be read."""
+    try:
+        out = subprocess.run(['openssl', 'x509', '-in', CERT, '-noout', '-enddate'],
+                             capture_output=True, text=True, timeout=10).stdout
+        return int((ssl.cert_time_to_seconds(out.strip().split('=', 1)[1]) - time.time()) // 86400)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return -1
+
+
+def _destroy(path):
+    """Overwrite a key file and remove it. On flash this is not a forensic wipe; it is the most a program can do."""
+    try:
+        n = os.path.getsize(path)
+        with open(path, 'r+b') as f:
+            f.write(os.urandom(n))
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        pass
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def cert_san_ips():
+    """The IPs the current certificate is valid for (its subjectAltName); [] if there is no cert or it has none."""
+    try:
+        out = subprocess.run(['openssl', 'x509', '-in', CERT, '-noout', '-ext', 'subjectAltName'],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return re.findall(r'IP Address:([0-9.]+)', out)
+
+
+def make_cert(ips):
+    """The kit's certificates for Web Access: one a device installs, one the web server presents.
+
+    A phone or a Mac will only stop warning about the kit's HTTPS if it trusts a certificate AUTHORITY, so one has
+    to exist. What must not exist is its key. Until 9 Dec 2026 there was a single certificate that was both: the
+    authority a device installed and, with the same key, the web server's own. Its name constraint listed IP
+    addresses only, and a constraint limits only the kinds of name it mentions - so that key could sign a
+    certificate for any WEBSITE and every device that had installed it would accept it (checked: example.com
+    verified). The key sat on a field device and was in use on the network.
+
+    Now, in this order:
+      1. a signing certificate is made (CA_CERT, 10 years): an authority, limited by a CRITICAL name constraint to
+         the kit's addresses and to one website name that does not exist, and unable to make further authorities;
+      2. it signs one ordinary certificate for the kit's addresses (CERT, with KEY): not an authority, so KEY can
+         sign nothing;
+      3. the signing key is destroyed, before anything is put in place.
+    A device installs CA_CERT. Nothing on the kit can ever sign with it again; a new address or an expired CERT
+    means a new pair and installing again, as a new address always did."""
+    import shutil
+    import tempfile
+    os.makedirs(STATE_DIR, exist_ok=True)
+    ips = sorted(set(ips)) or ['127.0.0.1']
+    san = ','.join('IP:%s' % ip for ip in ips)
+    constr = ','.join(['permitted;IP:%s/255.255.255.255' % ip for ip in ips] + ['permitted;DNS:' + NO_NAME])
+    work = tempfile.mkdtemp(prefix='cert-', dir=STATE_DIR)
+    p = lambda name: os.path.join(work, name)
+
+    def openssl(*args):
+        subprocess.run(['openssl'] + list(args), check=True, capture_output=True, timeout=60,
+                       env=dict(os.environ, HOME=STATE_DIR))
+    try:
+        openssl('req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+                '-keyout', p('ca.key'), '-out', p('ca.pem'), '-days', str(CA_DAYS), '-subj', '/O=Spectral/CN=Spectral kit',
+                '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0',
+                '-addext', 'keyUsage=critical,keyCertSign',
+                '-addext', 'extendedKeyUsage=serverAuth',
+                '-addext', 'nameConstraints=critical,' + constr)
+        openssl('req', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+                '-keyout', p('leaf.key'), '-out', p('leaf.csr'), '-subj', '/O=Spectral/CN=Spectral kit Web Access')
+        with open(p('leaf.ext'), 'w') as f:
+            f.write('subjectAltName=%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'
+                    'extendedKeyUsage=serverAuth\n' % san)
+        openssl('x509', '-req', '-in', p('leaf.csr'), '-CA', p('ca.pem'), '-CAkey', p('ca.key'), '-CAcreateserial',
+                '-days', str(LEAF_DAYS), '-extfile', p('leaf.ext'), '-out', p('leaf.pem'))
+        _destroy(p('ca.key'))                              # step 3, before the new certificates go into use
+        os.chmod(p('leaf.key'), 0o600)
+        os.replace(p('leaf.key'), KEY)
+        os.replace(p('leaf.pem'), CERT)
+        os.replace(p('ca.pem'), CA_CERT)
+    finally:
+        if os.path.exists(p('ca.key')):
+            _destroy(p('ca.key'))
+        shutil.rmtree(work, ignore_errors=True)
+    log('made the kit\'s Web Access certificates (addresses %s); install SHA-256 %s, served SHA-256 %s'
+        % (san, cert_fingerprint(), served_fingerprint()))
+
+
+def tls_context(addr=None):
+    """A TLS context for the Ethernet page. The certificate is made once and REUSED, so a device that has installed
+    it keeps trusting it; it is remade only if it is missing, or does not yet cover the address we are about to serve
+    on (the kit's Ethernet IP changed, or it is the old pre-trust certificate without a SAN). A remake covers every
+    wired IP visible now, so one certificate serves them all and the fingerprint stays stable."""
+    have = os.path.exists(CERT) and os.path.exists(KEY)
+    old_kind = have and not os.path.exists(CA_CERT)      # the single certificate from before 9 Dec 2026 (see make_cert)
+    expiring = have and not old_kind and cert_days_left() < 30
+    if not have or old_kind or expiring or (addr and addr not in cert_san_ips()):
+        now = [a for a, (ifc, sch) in link_addrs().items() if sch == 'https']
+        if addr and addr not in now:
+            now.insert(0, addr)
+        # Addresses the last certificate covered are kept, so going back to a network does not mean installing
+        # again - but only up to MAX_SAN in all: the certificate is handed to anyone who connects, and an
+        # unbounded list told them every address the kit had ever had.
+        before = [a for a in (cert_san_ips() if have else []) if a not in now]
+        make_cert((now + before)[:MAX_SAN])
+        if old_kind:
+            log('the old single certificate was replaced: install the new one on each device (/cert), and remove '
+                'the old "DIGITALIS Spectral kit" certificate from them - its key was also the web server\'s')
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(CERT, KEY)
+    return ctx
+
+
+def serve(addr, ifc='', scheme='http'):
+    srv = Server((addr, PORT), Handler)
+    try:
+        srv.addr, srv.ifc, srv.scheme, srv.layer = addr, ifc, scheme, phone_layer()
+        if scheme == 'https':
+            srv.socket = tls_context(addr).wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
+    except BaseException:
+        srv.server_close()                               # no bound socket left behind: the next try can bind again
+        raise
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def label(ifc):
+    if ifc.startswith('bnep'):
+        return 'the phone link'
+    if WIFI.match(ifc):
+        return 'Wi-Fi %s' % ifc
+    if WIRED.match(ifc):
+        return 'Ethernet %s' % ifc
+    return ifc
+
+
+_failed = {}
+
+
+def reconcile(servers, want, make=None):
+    """Bring the running servers ({addr: Server}) in line with the wanted {addr: (ifc, scheme)}. True if anything changed."""
+    make = make or serve
+    changed = False
+    for addr in list(servers):
+        if want.get(addr) != (servers[addr].ifc, servers[addr].scheme):
+            s = servers.pop(addr)
+            s.shutdown()
+            s.server_close()
+            log('%s went away (%s): closed' % (label(s.ifc), addr))
+            changed = True
+    for addr, (ifc, scheme) in want.items():
+        if addr in servers:
+            continue
+        try:
+            servers[addr] = make(addr, ifc, scheme)
+            _failed.pop(addr, None)
+            log('serving Spectral on %s: %s://%s:%d' % (label(ifc), scheme, addr, PORT))
+            changed = True
+        except (OSError, ssl.SSLError, subprocess.SubprocessError) as e:
+            why = str(e)[:80]
+            if _failed.get(addr) != why:                    # say it once, not every 3 s
+                log('could not serve on %s yet: %s' % (label(ifc), why))
+                _failed[addr] = why
+    return changed
+
+
+_last_serving = [None]
+
+
+def write_serving(servers):
+    """serving.json for the kit's Settings: where Web Access answers now (addresses of the kit itself; no device names),
+    plus the adapters it could use and which two are chosen, so Settings can offer the two dropdowns. Written only when
+    it changes."""
+    links = [{'url': '%s://%s:%d' % (s.scheme, a, PORT), 'via': label(s.ifc)}
+             for a, s in sorted(servers.items(), key=lambda kv: kv[1].scheme != 'https')]
+    cands = all_ifaces()
+    payload = {'links': links,
+               'fingerprint': cert_fingerprint() if any(s.scheme == 'https' for s in servers.values()) else None,
+               'served': served_fingerprint() if any(s.scheme == 'https' for s in servers.values()) else None,
+               'adapters': [{'ifc': c['ifc'], 'addr': c['addr'], 'label': c['label']} for c in cands],
+               'slots': selected(cands)}
+    data = json.dumps(payload, sort_keys=True)
+    if data == _last_serving[0]:
+        return
+    try:
+        os.makedirs(RUN_DIR, exist_ok=True)
+        tmp = SERVING + '.new'
+        with open(tmp, 'w') as f:
+            f.write(data)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, SERVING)
+        _last_serving[0] = data
+    except OSError:
+        pass
+
+
+def main(argv):
+    if '--set-pass' in argv:
+        if not (sys.stdin and sys.stdin.isatty()):
+            print('run this on the kit in a terminal: it asks for the password with no echo.')
+            return 2
+        pw = getpass.getpass('New Web Access password for the kit: ')
+        if len(pw) < MIN_PASS:
+            print('too short: use at least %d characters. Nothing changed.' % MIN_PASS)
+            return 2
+        if pw != getpass.getpass('Type it again: '):
+            print('they did not match. Nothing changed.')
+            return 2
+        admin_set(pw)
+        print('set. A paired device logs in with it once and stays full until forgotten.')
+        print('(devices already logged in stay full; run --forget to log every device out.)')
+        return 0
+    if '--forget' in argv:
+        with lock:
+            _save({})
+        print('every paired device forgotten (they pair and log in again)')
+        return 0
+    if '--bind' in argv:                                 # tests: one fixed address; --tls makes it an Ethernet-style HTTPS one
+        scheme = 'https' if '--tls' in argv else 'http'
+        srv = serve(argv[argv.index('--bind') + 1], 'test', scheme)
+        log('serving on %s://%s:%d (fixed)' % (scheme, srv.addr, PORT))
+        while True:
+            time.sleep(3600)
+    servers = {}
+    log('started: serving the two chosen adapters (Settings > Web Access)')
+    write_serving(servers)
+    while True:                                          # serve the chosen adapters: bind when one has an address, close when it goes or is deselected
+        reconcile(servers, link_addrs())
+        write_serving(servers)                           # keeps Settings' adapter list and addresses fresh (writes only on a change)
+        time.sleep(3)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

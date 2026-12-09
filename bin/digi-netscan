@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Spectral: the Network scans of the radio app, from a terminal (digi-netscan --help).
+# Run it as the desktop user, without sudo: Kali's nmap has the network privileges by itself.
+exec python3 /usr/local/share/digi-radio/netscan.py "$@"

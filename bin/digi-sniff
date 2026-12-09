@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Spectral: the radio app's sniffers (lab only; they only listen). Run as root: sudo digi-sniff ...
+# The program and its help: /usr/local/share/digi-radio/wifisniff.py (digi-sniff -h)
+exec /usr/bin/python3 /usr/local/share/digi-radio/wifisniff.py "$@"

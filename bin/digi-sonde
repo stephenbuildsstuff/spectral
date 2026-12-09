@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Radiosondes: the weather balloons two launches a day put up from every sounding station, and the ones
+# chasers go looking for. Decoded by the rs1729 decoders, built from source on this kit (job 405).
+#
+# Usage:  digi-sonde [MHz] [type]
+#   MHz   the sonde's frequency. There is no sensible default: a sonde is wherever that station put it,
+#         usually 400-406 MHz. Sweep the band on the Listen screen first and find the signal.
+#   type  rs41 (the common Vaisala, and the default), rs92, dfm, m10, mp3h1 or lms6.
+#
+# It opens the RTL-SDR itself, so the receiver has to let go first: Listen > Quiet, or Stop on Home.
+# Receive only.
+set -u
+MHZ="${1:-}"
+TYPE="${2:-rs41}"
+case "$TYPE" in
+  rs41) DEC=rs41mod; ARGS="--ptu -vx" ;;
+  rs92) DEC=rs92mod; ARGS="--ptu -vx" ;;
+  dfm)  DEC=dfm09mod; ARGS="--ptu -vx" ;;
+  m10)  DEC=m10mod;  ARGS="--ptu -vv" ;;
+  mp3h1) DEC=mp3h1mod; ARGS="--ptu -vx" ;;
+  lms6) DEC=lms6Xmod; ARGS="--vit2 -vx" ;;
+  *) echo "Unknown type '$TYPE'. The types are rs41, rs92, dfm, m10, mp3h1, lms6."; exit 2 ;;
+esac
+if [ -z "$MHZ" ]; then
+  cat <<TXT
+digi-sonde needs a frequency: digi-sonde 404.100 [type]
+
+A radiosonde is wherever its station put it, usually between 400 and 406 MHz, and it moves between
+launches - so there is no default worth having. Find it on the Listen screen first (sweep 400-406 MHz in
+narrow FM; a sonde is a steady carrier that drifts as the balloon rises).
+
+Types: rs41 (default, the common Vaisala), rs92, dfm, m10, mp3h1, lms6.
+TXT
+  read -r -p "Press Return to close. " _ || true
+  exit 2
+fi
+command -v "$DEC" >/dev/null 2>&1 || { echo "$DEC is not on this kit."; exit 1; }
+command -v sox >/dev/null 2>&1 || { echo "sox is not on this kit, and the pipe needs it to put a WAV header on rtl_fm's output."; exit 1; }
+busy=$(pgrep -a -f 'digi-listen|rtl_433|readsb|direwolf|rtl_fm|rtl_tcp|satdump|AIS-catcher' 2>/dev/null | head -1)
+if [ -n "$busy" ]; then
+  echo "The radio is in use: $busy"
+  echo "Let it go first - Listen > Quiet, or Stop on the Home screen - then run this again."
+  echo
+  read -r -p "Press Return to close. " _ || true
+  exit 1
+fi
+GAIN="${DIGI_SONDE_GAIN:-40}"
+cat <<TXT
+Radiosonde at ${MHZ} MHz, type $TYPE ($DEC $ARGS)
+  gain $GAIN dB, narrow FM at 48 kS/s through sox into the decoder. Ctrl-C to stop.
+  You should see a line per frame with the serial, the position and (with --ptu) temperature and humidity.
+  Nothing is saved and nothing is sent anywhere: it prints to this terminal.
+
+TXT
+exec bash -c "rtl_fm -f ${MHZ}M -M fm -s 48k -g $GAIN - 2>/dev/null \
+  | sox -t raw -r 48k -e signed -b 16 -c 1 - -t wav - 2>/dev/null \
+  | $DEC $ARGS"

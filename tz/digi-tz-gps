@@ -1,0 +1,190 @@
+#!/opt/digitalis/tz/venv/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-tz-gps: the kit's timezone follows the GPS.   (Spectral, job 347, 18 Nov 2026)
+
+Every minute it asks gpsd where the kit is. With a 2D fix or better it looks up the timezone of that place offline
+(tzfpy: timezone boundaries built into the package, MIT licence; nothing is sent anywhere) and, when that differs from
+the system's for two readings in a row, sets it: timedatectl (the /etc/localtime link) and /etc/timezone. Everything
+that shows the time follows: Spectral (Chromium picks up the change by itself) and the taskbar clock (its timezone
+property is set too, since a running panel keeps the zone it started with). With the GPS off or no fix, nothing
+changes: the kit keeps the last timezone. Only timezone names are logged, never the position.
+
+  digi-tz-gps            run (digi-tz-gps.service, as root)
+  digi-tz-gps --once     one reading now; set the timezone straight away if it differs
+  digi-tz-gps --dry-run  with --once: say what it would do, change nothing
+"""
+import glob
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+from tzfpy import get_tz
+
+INTERVAL = 60                 # seconds between readings
+SAME = 2                      # readings in a row that must agree before the timezone changes (no flapping at a border)
+ZONEINFO = '/usr/share/zoneinfo/'
+DRY = '--dry-run' in sys.argv
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def gps_fix(timeout=12):
+    """(lat, lon) from gpsd with a 2D fix or better, or None. Kept in memory only."""
+    try:
+        s = socket.create_connection(('127.0.0.1', 2947), timeout=5)
+    except OSError:
+        return None
+    try:
+        s.settimeout(2)
+        s.sendall(b'?WATCH={"enable":true,"json":true};\n')
+        buf, end = b'', time.time() + timeout
+        while time.time() < end:
+            try:
+                chunk = s.recv(8192)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            buf += chunk
+            while b'\n' in buf:
+                line, buf = buf.split(b'\n', 1)
+                try:
+                    j = json.loads(line)
+                except ValueError:
+                    continue
+                if j.get('class') == 'TPV' and (j.get('mode') or 0) >= 2 and j.get('lat') is not None and j.get('lon') is not None:
+                    return float(j['lat']), float(j['lon'])
+        return None
+    except OSError:
+        return None
+    finally:
+        try:
+            s.close()
+        except OSError:
+            pass
+
+
+def current_tz():
+    try:
+        out = subprocess.run(['timedatectl', 'show', '-p', 'Timezone', '--value'], capture_output=True, text=True,
+                             timeout=10).stdout.strip()
+        if out:
+            return out
+    except (OSError, subprocess.SubprocessError):
+        pass
+    real = os.path.realpath('/etc/localtime')
+    return real.split('/zoneinfo/', 1)[1] if '/zoneinfo/' in real else ''
+
+
+def set_tz(tz):
+    """The system timezone: timedatectl, else the /etc/localtime link; and /etc/timezone to match."""
+    if not re.fullmatch(r'[A-Za-z0-9_+./-]{1,64}', tz) or '..' in tz or not os.path.isfile(ZONEINFO + tz):
+        return False
+    r = subprocess.run(['timedatectl', 'set-timezone', tz], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        tmp = '/etc/.localtime.digi-tz'
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        os.symlink(ZONEINFO + tz, tmp)
+        os.replace(tmp, '/etc/localtime')
+    with open('/etc/timezone.digi-tz', 'w') as f:
+        f.write(tz + '\n')
+    os.replace('/etc/timezone.digi-tz', '/etc/timezone')
+    return True
+
+
+def session_env(user='kali'):
+    """DISPLAY, XAUTHORITY and the session bus of the user's desktop, for xfconf."""
+    try:
+        import pwd
+        uid = pwd.getpwnam(user).pw_uid
+    except KeyError:
+        return None
+    for comm in glob.glob('/proc/[0-9]*/comm'):
+        try:
+            if open(comm).read().strip() != 'xfce4-session':
+                continue
+            pid = comm.split('/')[2]
+            if os.stat('/proc/' + pid).st_uid != uid:
+                continue
+            env = {}
+            for e in open('/proc/%s/environ' % pid, 'rb').read().split(b'\0'):
+                k, _, v = e.decode(errors='replace').partition('=')
+                if k in ('DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR'):
+                    env[k] = v
+            if env.get('DBUS_SESSION_BUS_ADDRESS'):
+                return env
+        except OSError:
+            continue
+    return None
+
+
+def panel_clocks(tz, user='kali'):
+    """Point the taskbar clock(s) at the timezone (a running panel keeps the zone it started with)."""
+    env = session_env(user)
+    if not env:
+        return 'no desktop session'
+    base = ['runuser', '-u', user, '--', 'env'] + ['%s=%s' % kv for kv in env.items()] + ['xfconf-query', '-c', 'xfce4-panel']
+    try:
+        props = subprocess.run(base + ['-l'], capture_output=True, text=True, timeout=15).stdout.split()
+        n = 0
+        for p in props:
+            if not re.fullmatch(r'/plugins/plugin-\d+', p):
+                continue
+            if subprocess.run(base + ['-p', p], capture_output=True, text=True, timeout=15).stdout.strip() != 'clock':
+                continue
+            r = subprocess.run(base + ['-p', p + '/timezone', '-s', tz], capture_output=True, text=True, timeout=15)
+            if r.returncode != 0:
+                subprocess.run(base + ['-p', p + '/timezone', '-n', '-t', 'string', '-s', tz], capture_output=True, timeout=15)
+            n += 1
+        return '%d taskbar clock%s' % (n, '' if n == 1 else 's')
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 'taskbar clock not set (%s)' % type(exc).__name__
+
+
+def main():
+    once = '--once' in sys.argv
+    pending, count = None, 0
+    log('digi-tz-gps: the timezone follows the GPS (now %s)' % (current_tz() or '?'))
+    while True:
+        fix = gps_fix()
+        if fix is None:
+            pending, count = None, 0
+            if once:
+                log('no GPS fix: the timezone stays %s' % (current_tz() or '?'))
+        else:
+            tz = get_tz(fix[1], fix[0])           # (longitude, latitude)
+            del fix                               # the position is not kept or logged
+            cur = current_tz()
+            if not tz:
+                pending, count = None, 0
+            elif tz == cur:
+                pending, count = None, 0
+                if once:
+                    log('the GPS agrees: the timezone stays %s' % cur)
+            else:
+                count = count + 1 if tz == pending else 1
+                pending = tz
+                if count >= SAME or once:
+                    if DRY:
+                        log('would set the timezone to %s (was %s)' % (tz, cur))
+                    elif set_tz(tz):
+                        log('timezone set to %s (was %s), from the GPS; %s' % (tz, cur, panel_clocks(tz)))
+                    else:
+                        log('could not set the timezone to %s' % tz)
+                    pending, count = None, 0
+        if once:
+            return 0
+        time.sleep(INTERVAL)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

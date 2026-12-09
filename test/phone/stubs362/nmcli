@@ -1,0 +1,21 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+import json, os, sys, time
+S = os.environ['STUBSTATE']; st = json.load(open(S)); a = sys.argv[1:]
+open(os.environ['STUBLOG'], 'a').write('nmcli %s | state file: %s\n' % (' '.join(a), open(os.environ['LINKSTATE']).read().strip() if os.path.exists(os.environ['LINKSTATE']) else '-'))
+if a[:5] == ['-t', '-f', 'NAME', 'connection', 'show']:
+    print('Wired connection 1'); print('iPhone Bluetooth') if st['exists'] else None
+elif a[:4] == ['-t', '-f', 'GENERAL.STATE', 'connection']:
+    print('GENERAL.STATE:activated' if st['active'] else '')
+elif a[:4] == ['-t', '-f', 'bluetooth.bdaddr', 'connection']:
+    # job 396: the keeper reads the phone's address from the connection (and never writes it down)
+    print('bluetooth.bdaddr:%s' % st['bdaddr']) if st.get('bdaddr') else None
+elif a[:3] == ['--wait', '20', 'connection'] and a[3] == 'up':
+    if st['up_ok']:
+        st['active'] = True; json.dump(st, open(S, 'w')); print('Connection successfully activated')
+    else:
+        # fail_secs stands in for how long the join took: fast = the phone refused it, slow = the phone is not there
+        time.sleep(float(st.get('fail_secs') or 0))
+        print('Error: Connection activation failed: The Bluetooth connection failed or timed out.', file=sys.stderr); sys.exit(4)
+elif a[:2] == ['connection', 'down']:
+    st['active'] = False; json.dump(st, open(S, 'w'))

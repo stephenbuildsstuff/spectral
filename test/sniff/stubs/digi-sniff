@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# TEST STUB (off the kit): the real wrapper plus made-up Wi-Fi (airodump-ng is not here); tcpdump is real
+exec env DIGI_SNIFF_FAKE=1 /usr/bin/python3 /usr/local/share/digi-radio/wifisniff.py "$@"

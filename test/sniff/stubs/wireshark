@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# TEST STUB (off the kit)
+echo "$(date +%T) wireshark $*" >> /tmp/wireshark-stub.log

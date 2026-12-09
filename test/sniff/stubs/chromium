@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# TEST STUB (off the kit): note what would open
+echo "$(date +%T) chromium $*" >> /tmp/chromium-stub.log

@@ -1,0 +1,27 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): the presence listener's output for a made-up room: 12 still Bluetooth devices
+(each hops between 3 channels a few dB apart) and one Find My tag; walk or far in the scene file shakes some of them."""
+import json, random, select, sys, time
+random.seed(7)
+SCENE = '/tmp/claude-test/scene'
+devs = [('aa:bb:cc:00:00:%02x' % i, random.uniform(-80, -55), [random.uniform(-3, 3) for _ in range(3)]) for i in range(12)]
+def out(o):
+    sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n'); sys.stdout.flush()
+out({'k': 'info', 'n': 'listening (test stub)'})
+while True:
+    r, _, _ = select.select([sys.stdin], [], [], 0.1)
+    if sys.stdin in r and not sys.stdin.readline():
+        break
+    try:
+        scene = open(SCENE).read().strip()
+    except OSError:
+        scene = 'still'
+    for i, (a, d, offs) in enumerate(devs):
+        if random.random() < 0.4:
+            v = d + random.choice(offs) + random.gauss(0, 1.0)
+            if (scene == 'walk' and i % 3 == 0) or (scene == 'far' and i % 2 == 0):
+                v += random.gauss(0, 5)
+            out({'k': 'ble', 'a': a, 'r': round(v), 'n': '', 't': 'ble'})
+    if random.random() < 0.3:
+        out({'k': 'ble', 'a': 'f1:f2:f3:f4:f5:f6', 'r': -64 + random.randint(-3, 3), 'n': '', 't': 'find-my'})

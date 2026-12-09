@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=VDL Mode 2
+Comment=dumpvdl2 on the VDL2 channels, 136.975 MHz and friends. It takes the radio
+Exec=digi-vdl2
+Icon=applications-internet
+Terminal=true
+Categories=X-DIGITALIS-Wireless;X-DW-Radio;
+X-DW-Order=57

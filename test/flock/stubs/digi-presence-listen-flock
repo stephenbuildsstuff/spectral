@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): the presence listener's output for a made-up street corner with Flock-like
+devices, for the radar's Flock option. Ordinary devices (a Find My tag, an Apple device, a Samsung phone) and made-up
+Flock signs: a "Penguin-" advert with maker ID 0x09C8, an "FS Ext Battery" name, Raven services, a service only in the
+Raven range (weak); access points TestNet, "Flock-AB12CD" on a private address and HomeNet on a Flock-prefix address
+(weak) and a hidden network on a Flock prefix, asked with "wifi" or every 8 s. All addresses, names and payloads are invented for the test."""
+import json, random, select, sys, time
+random.seed(11)
+def adv(*fields): return ''.join(bytes([len(v) + 1, t]).hex() + v.hex() for t, v in fields)
+FL = (0x01, b'\x06')
+ADS = [   # (address, address type, event type, type for the list, name, advertising data hex, level)
+    ('d3:41:7a:00:00:01', 1, 3, 'find-my', '', '1eff4c0012191' + '0' + 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6' + '0277', -64),
+    ('5c:41:7a:00:00:02', 1, 0, 'apple', '', '02011a020a0c0aff4c0010051b1c3f8a2e', -58),
+    ('6b:41:7a:00:00:07', 1, 0, 'ble', 'Galaxy S24', '02011a' + '0b09' + 'Galaxy S24'.encode().hex(), -71),
+    ('c8:09:00:00:00:01', 0, 0, 'ble', 'Penguin-1234567890', adv(FL, (0x09, b'Penguin-1234567890'), (0xFF, bytes([0xC8, 0x09, 1, 2, 3]))), -77),
+    ('c8:09:00:00:00:02', 0, 0, 'ble', 'FS Ext Battery', adv(FL, (0x09, b'FS Ext Battery')), -82),
+    ('c8:09:00:00:00:03', 0, 0, 'ble', '', adv(FL, (0x03, bytes([0x00, 0x31, 0x00, 0x32]))), -85),
+    ('c8:09:00:00:00:04', 0, 0, 'ble', '', adv(FL, (0x03, bytes([0x50, 0x31]))), -88),
+    # job 356: AirPods Pro 2 opening their case (Apple's pairing message, model 0x2014) and a Windows laptop's
+    # Connected Devices beacon (Microsoft, device type 15), as sent (31 bytes each)
+    ('4a:41:7a:00:00:08', 1, 0, 'apple', '', adv((0xFF, bytes([0x4C, 0x00, 0x07, 25, 0x01]) + (0x2014).to_bytes(2, 'little') + bytes(22))), -60),
+    ('5d:41:7a:00:00:09', 1, 3, 'ble', '', adv((0xFF, bytes([0x06, 0x00, 0x01, 0x20 | 15, 0x20, 0x00]) + bytes(23))), -66),
+]
+APS = [   # (bssid, network, freq, x)
+    ('a0:04:60:00:00:01', 'TestNet', 2437, {'ch': '6', 'w': 20, 'cap': 'ESS Privacy ShortSlotTime (0x0411)',   # its own WPS (job 356)
+                                            'wps': {'maker': 'NETGEAR, Inc.', 'model': 'R7000', 'modelno': 'R7000', 'name': 'R7000',
+                                                    'type': '6-0050f204-1'}}),
+    ('02:11:22:33:44:66', 'Flock-AB12CD', 2462, {'ch': '11', 'w': 20, 'cap': 'ESS ShortSlotTime (0x0401)'}),
+    ('70:c9:4e:aa:bb:cc', 'HomeNet', 2412, {'ch': '1', 'w': 20, 'cap': 'ESS Privacy ShortSlotTime (0x0411)'}),
+    ('70:c9:4e:aa:bb:dd', '', 2437, {'ch': '6', 'w': 20, 'cap': 'ESS Privacy ShortSlotTime (0x0411)'}),   # hidden network
+]
+def out(o):
+    sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n'); sys.stdout.flush()
+out({'k': 'info', 'n': 'listening (test stub: Flock corner)'})
+nextw = 0
+while True:
+    r, _, _ = select.select([sys.stdin], [], [], 0.1)
+    if sys.stdin in r:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        if line.strip() == 'wifi':
+            nextw = 0
+    for a, at, et, t, n, data, lvl in ADS:
+        if random.random() < 0.3:
+            out({'k': 'ble', 'a': a, 'r': lvl + random.randint(-2, 2), 'n': n, 't': t, 'at': at, 'e': et, 'd': data})
+    if time.time() >= nextw:
+        for i, (b, n, f, x) in enumerate(APS):
+            out({'k': 'wifi', 'a': b, 'r': -50 - 9 * i + random.randint(-2, 2), 'n': n, 'f': f, 'x': x})
+        nextw = time.time() + 8

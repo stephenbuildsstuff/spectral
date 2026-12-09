@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# VDL Mode 2: the digital link that has largely replaced ACARS over VHF - position, weather and ATC data
+# alongside the same airline messages. Decoded by dumpvdl2, built from source on this kit (job 405) with
+# libacars, which is what turns the frames into readable messages.
+#
+# It opens the RTL-SDR itself, so the receiver has to let go first: Listen > Quiet, or Stop on the Home
+# screen. Receive only.
+set -u
+FREQS="${*:-136975000 136875000 136775000}"
+GAIN="${DIGI_VDL2_GAIN:-40}"
+DEV="${DIGI_VDL2_DEV:-0}"
+busy=$(pgrep -a -f 'digi-listen|rtl_433|readsb|direwolf|rtl_fm|rtl_tcp|satdump|AIS-catcher' 2>/dev/null | head -1)
+if [ -n "$busy" ]; then
+  echo "The radio is in use: $busy"
+  echo "Let it go first - Listen > Quiet, or Stop on the Home screen - then run this again."
+  echo
+  read -r -p "Press Return to close. " _ || true
+  exit 1
+fi
+cat <<TXT
+VDL Mode 2, $(echo "$FREQS" | wc -w) channels: $FREQS
+  gain $GAIN dB, device $DEV. 136.975 MHz is the Common Signalling Channel and carries most of it.
+  dumpvdl2 $(dumpvdl2 --version 2>&1 | head -1 | sed 's/dumpvdl2 //'). Ctrl-C to stop.
+  Frequencies are in Hz here, not MHz - that is dumpvdl2's own convention. Pass your own as arguments.
+
+TXT
+exec dumpvdl2 --rtlsdr "$DEV" --gain "$GAIN" $FREQS

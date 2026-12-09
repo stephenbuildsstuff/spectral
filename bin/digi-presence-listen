@@ -1,0 +1,199 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-presence-listen: receive-only listener for Spectral's presence display and radar.   v3.1 (19 Nov 2026)
+
+Run as root by the display or the radio app (sudo -n). Prints one JSON object per line:
+  {"k":"ble","a":"aa:bb:..","r":-61,"n":"name or ''","t":"find-my|apple|beacon|ble","at":0|1,"e":0-4,"d":"hex"}
+      a Bluetooth LE beacon heard: at = address type (0 public, 1 random), e = advertising event type,
+      d = the beacon's own data (its advertising fields, as sent)
+  {"k":"wifi","a":"bssid","r":-48,"n":"network name","f":5785,"x":{...}}
+      an access point in the kernel's list; x = what the list says about it (channel, width, security, WPS ...)
+Bluetooth: PASSIVE scanning only (the radio listens for beacons and never sends a scan request).
+Wi-Fi: reads the list the kernel already holds (iw scan dump); it does not start a scan unless the display asks for one
+passive scan ("wifi" on its input).
+Nothing is written to disk. v2 adds at/e/d and x; the v1 fields are unchanged.
+v3 (job 362): shares the radio with the phone link and keeps its scanning on.
+  - The phone-link keeper (digi-phone-link) says how the Bluetooth link to the phone is in /run/digitalis/bt-link:
+    "linked" -> scan half the time (a 50 ms window every 100 ms), so the link keeps its speed; "connecting" -> pause
+    scanning while it joins (for at most 30 s after the file was written); anything else or no file -> scan all the time.
+  - The kernel switches this raw LE scan off whenever it updates its own background scanning (when a Bluetooth search
+    ends, for one). With no beacon for 10 s, the scan is set up again.
+v3.1: stops cleanly (scanning off) on SIGTERM as well as SIGINT. The page server starts it with SIGINT ignored, which a
+  process keeps, so job 362's SIGINT never reached v2.
+"""
+import json, os, select, signal, socket, struct, subprocess, sys, time
+
+LINK = '/run/digitalis/bt-link'
+WINDOW = {'full': 0x00A0, 'half': 0x0050}               # of a 100 ms (0x00A0 x 0.625 ms) interval
+HEAL_AFTER = 10.0
+INFO = {'full': 'listening (passive Bluetooth, Wi-Fi list read-only)',
+        'half': 'listening (passive Bluetooth half the time: the phone is linked; Wi-Fi list read-only)',
+        'off': 'listening (Bluetooth paused while the phone link joins; Wi-Fi list read-only)'}
+
+def out(o):
+    sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n'); sys.stdout.flush()
+
+def kind(data):
+    """Read the beacon's fields: (name, type)."""
+    name, typ, i = '', 'ble', 0
+    while i + 1 < len(data):
+        ln = data[i]
+        if ln == 0 or i + 1 + ln > len(data): break
+        t, v = data[i + 1], data[i + 2:i + 1 + ln]
+        if t in (0x08, 0x09): name = v.decode('utf-8', 'replace')[:24]
+        elif t == 0xFF and len(v) >= 3 and v[0] == 0x4C and v[1] == 0x00:
+            typ = {0x12: 'find-my', 0x02: 'beacon'}.get(v[2], 'apple')
+        i += 1 + ln
+    return name, typ
+
+def reports(p):
+    """The beacons in one HCI LE Advertising Report event: [(event type, address type, address, data, rssi)]."""
+    res = []
+    if len(p) < 5 or p[0] != 0x04 or p[1] != 0x3E or p[3] != 0x02: return res
+    n, i = p[4], 5
+    for _ in range(n):
+        if i + 9 > len(p): break
+        et, at = p[i], p[i + 1]
+        addr = ':'.join('%02x' % b for b in p[i + 2:i + 8][::-1]); dl = p[i + 8]
+        if i + 9 + dl + 1 > len(p): break
+        data = p[i + 9:i + 9 + dl]; rssi = struct.unpack('b', p[i + 9 + dl:i + 10 + dl])[0]
+        res.append((et, at, addr, data, rssi))
+        i += 10 + dl
+    return res
+
+def cmd(s, ocf, params):
+    s.send(struct.pack('<BHB', 0x01, (0x08 << 10) | ocf, len(params)) + params)
+
+WPS = {'Manufacturer': 'maker', 'Model': 'model', 'Model Number': 'modelno', 'Device name': 'name',
+       'Serial Number': 'serial', 'Primary Device Type': 'type', 'Wi-Fi Protected Setup State': 'state', 'Version': 'ver'}
+
+def parse_scan(t):
+    """The kernel's Wi-Fi list (iw scan dump) as [{k, a, r, n, f, x}]."""
+    res, cur, sec = [], None, None
+    for line in t.splitlines():
+        if line.startswith('BSS '):
+            if cur and 'r' in cur: res.append(cur)
+            cur = {'k': 'wifi', 'a': line[4:21], 'n': '', 'x': {}} if len(line) > 20 else None
+            sec = None
+            continue
+        if cur is None: continue
+        x = cur['x']
+        depth = len(line) - len(line.lstrip('\t'))
+        s = line.strip()
+        if depth == 1:                                    # a field of the access point, or the start of a section
+            head, _, rest = s.partition(':')
+            sec = head if head in ('RSN', 'WPA', 'WPS', 'HT operation', 'VHT operation', 'HE operation', 'BSS Load',
+                                   'HT capabilities', 'VHT capabilities', 'HE capabilities', 'EHT capabilities', 'EHT operation') else None
+            if sec in ('RSN', 'WPA'): x.setdefault('sec', {})[sec] = {}
+            if sec and sec.endswith(('capabilities', 'operation')) and sec[:2] in ('HT', 'VH', 'HE', 'EH'):
+                x.setdefault('std', [])
+                if sec.split()[0] not in x['std']: x['std'].append(sec.split()[0])
+            s = rest.strip()
+            if head == 'signal': cur['r'] = int(float(rest.split()[0]))
+            elif head == 'freq': cur['f'] = int(float(rest.split()[0]))
+            elif head == 'SSID': cur['n'] = rest.strip()[:32]
+            elif head == 'beacon interval': x['bi'] = rest.split()[0]
+            elif head == 'capability': x['cap'] = rest.strip()[:80]
+            elif head == 'last seen' and rest.strip().endswith('ms ago'): x['ls'] = int(rest.split()[0])
+            elif head == 'DS Parameter set': x['ch'] = rest.split()[-1]
+            elif head == 'Country': x['cc'] = rest.split()[0][:2]
+            if not s.startswith('*'): continue           # the section's first item may follow its name on the same line
+        item = s.lstrip('* ').strip()
+        key, _, val = item.partition(':')
+        key, val = key.strip(), val.strip()
+        if sec in ('RSN', 'WPA'):
+            if key in ('Version', 'Group cipher', 'Pairwise ciphers', 'Authentication suites'):
+                x['sec'][sec][key] = val[:60]
+        elif sec == 'WPS' and key in WPS:
+            x.setdefault('wps', {})[WPS[key]] = val[:48]
+        elif sec == 'HT operation':
+            if key == 'primary channel': x.setdefault('ch', val)
+            elif key == 'secondary channel offset' and val in ('above', 'below'): x['w'] = max(x.get('w', 20), 40)
+        elif sec == 'VHT operation' and key == 'channel width':
+            w = {'1': 80, '2': 160, '3': 160}.get(val.split()[0] if val else '', 0)
+            if w: x['w'] = max(x.get('w', 20), w)
+        elif sec == 'BSS Load':
+            if key == 'station count': x['sta'] = val.split()[0]
+            elif key == 'channel utilisation': x['util'] = val.split()[0].split('/')[0]
+    if cur and 'r' in cur: res.append(cur)
+    return res
+
+def wifi():
+    try:
+        t = subprocess.run(['iw', 'dev', 'wlan0', 'scan', 'dump'], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return
+    for o in parse_scan(t):
+        out(o)
+
+def scan_mode(path=LINK, now=None):
+    """'full', 'half' or 'off', from what the phone-link keeper wrote (see the top)."""
+    try:
+        st = os.stat(path)
+        with open(path) as f:
+            v = f.read(32).strip()
+    except OSError:
+        return 'full'
+    if v == 'linked':
+        return 'half'
+    if v == 'connecting' and (now if now is not None else time.time()) - st.st_mtime < 30:
+        return 'off'
+    return 'full'
+
+def setup(s, mode):
+    """Scanning off, then (unless mode is 'off') on again: passive (listen only), every beacon reported."""
+    cmd(s, 0x000C, b'\x00\x00')                                   # make sure scanning is off before setting it up
+    time.sleep(0.1)
+    if mode == 'off':
+        return
+    cmd(s, 0x000B, struct.pack('<BHHBB', 0x00, 0x00A0, WINDOW[mode], 0x00, 0x00))   # 0x00 = passive: listen only
+    time.sleep(0.1)
+    cmd(s, 0x000C, b'\x01\x00')                                   # on, report every beacon
+
+def main():
+    signal.signal(signal.SIGINT, signal.default_int_handler)      # even if started with SIGINT ignored
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))         # stop: the finally below switches scanning off
+    s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_RAW, socket.BTPROTO_HCI)
+    s.bind((0,))
+    s.setsockopt(socket.SOL_HCI, socket.HCI_FILTER, struct.pack('<LLLHxx', 1 << 4, 0xFFFFFFFF, 0xFFFFFFFF, 0))
+    mode = scan_mode()
+    setup(s, mode)
+    out({'k': 'info', 'n': INFO[mode]})
+    nextw, nextm, last_rep, heals = 0, 0, time.time(), 0
+    try:
+        while True:
+            now = time.time()
+            if now >= nextm:                                          # how the phone link is, every 2 s
+                nextm = now + 2
+                m = scan_mode()
+                if m != mode:
+                    mode = m
+                    setup(s, mode)
+                    last_rep = now
+                    out({'k': 'info', 'n': INFO[mode]})
+                elif mode != 'off' and now - last_rep > HEAL_AFTER:  # no beacon for 10 s: switched off by the kernel?
+                    setup(s, mode)
+                    last_rep, heals = now, heals + 1
+                    out({'k': 'info', 'n': INFO[mode][:-1] + '; scanning set up again %d times)' % heals})
+            if time.time() >= nextw:
+                wifi(); nextw = time.time() + 8
+            r, _, _ = select.select([s, sys.stdin], [], [], 1.0)
+            if sys.stdin in r:
+                line = sys.stdin.readline()
+                if not line: break                                    # the display went away
+                if line.strip() == 'wifi':                            # a key press asked for one PASSIVE Wi-Fi scan (listens on each channel, sends nothing)
+                    subprocess.Popen(['iw', 'dev', 'wlan0', 'scan', 'passive'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    nextw = time.time() + 6
+            if s not in r: continue
+            for et, at, addr, data, rssi in reports(s.recv(260)):
+                last_rep = time.time()
+                name, typ = kind(data)
+                out({'k': 'ble', 'a': addr, 'r': rssi, 'n': name, 't': typ, 'at': at, 'e': et, 'd': data.hex()})
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        try: cmd(s, 0x000C, b'\x00\x00')
+        except OSError: pass
+
+if __name__ == '__main__':
+    main()

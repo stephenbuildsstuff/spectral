@@ -1,0 +1,68 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): the presence listener's output for a made-up street, for the survey.
+
+Six access points covering every security case the log has to spell correctly - WPA2 personal, WPA2
+enterprise, WPA3 (SAE), a mixed WPA/WPA2 beacon, WEP and an open hotspot - plus a hidden network, and three
+Bluetooth devices. Every address, name and payload is invented. The access points are reported on request
+("wifi" on the input, which is what the survey asks for) and every 8 s otherwise, exactly as the real
+listener does; the Bluetooth adverts arrive whenever they arrive.
+"""
+import json
+import random
+import select
+import sys
+import time
+
+random.seed(7)
+RSN = lambda suite, ciph='CCMP': {'RSN': {'Version': '1', 'Group cipher': ciph, 'Pairwise ciphers': ciph,
+                                          'Authentication suites': suite}}
+APS = [   # (bssid, network, freq, x, level)
+    ('a0:04:60:10:00:01', 'LAB-CORP', 2437,
+     dict(sec=RSN('PSK'), ch='6', w=20, cap='ESS Privacy ShortSlotTime (0x0411)',
+          wps={'maker': 'NETGEAR, Inc.', 'model': 'R7000'}), -48),
+    ('a0:04:60:10:00:02', 'LAB-STAFF', 5180,
+     dict(sec=RSN('IEEE 802.1X'), ch='36', w=80, cap='ESS Privacy RadioMeasure (0x1511)'), -57),
+    ('a0:04:60:10:00:03', 'LAB-GUEST-6G', 5955,
+     dict(sec=RSN('SAE'), ch='1', w=160, cap='ESS Privacy RadioMeasure (0x1511)'), -66),
+    ('b4:fb:e4:10:00:04', 'UnitNextDoor', 2412,
+     dict(sec={'RSN': {'Group cipher': 'TKIP', 'Pairwise ciphers': 'CCMP TKIP', 'Authentication suites': 'PSK'},
+               'WPA': {'Group cipher': 'TKIP', 'Pairwise ciphers': 'TKIP', 'Authentication suites': 'PSK'}},
+          ch='1', w=20, cap='ESS Privacy ShortSlotTime (0x0411)'), -74),
+    ('b4:fb:e4:10:00:05', 'OldPrinter', 2462,
+     dict(ch='11', w=20, cap='ESS Privacy ShortSlotTime (0x0411)'), -79),
+    ('c8:3a:35:10:00:06', 'CarPark Free WiFi', 2432,
+     dict(ch='5', w=20, cap='ESS ShortSlotTime (0x0401)'), -83),
+    ('c8:3a:35:10:00:07', '', 2472,
+     dict(sec=RSN('PSK'), ch='13', w=20, cap='ESS Privacy ShortSlotTime (0x0411)'), -86),
+]
+ADS = [   # (address, address type, event type, kind, name, advertising data hex, level)
+    ('d3:41:7a:10:00:01', 1, 3, 'find-my', '',
+     '1eff4c0012191' + '0' + 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6' + '0277', -62),
+    ('5c:41:7a:10:00:02', 1, 0, 'apple', '', '02011a020a0c0aff4c0010051b1c3f8a2e', -70),
+    ('6b:41:7a:10:00:03', 1, 0, 'ble', 'Till-3', '02011a' + '0709' + 'Till-3'.encode().hex(), -78),
+]
+
+
+def out(o):
+    sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n')
+    sys.stdout.flush()
+
+
+out({'k': 'info', 'n': 'listening (test stub: a made-up street)'})
+nextw = 0
+while True:
+    r, _, _ = select.select([sys.stdin], [], [], 0.1)
+    if sys.stdin in r:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        if line.strip() == 'wifi':
+            nextw = 0
+    for a, at, et, t, n, data, lvl in ADS:
+        if random.random() < 0.35:
+            out({'k': 'ble', 'a': a, 'r': lvl + random.randint(-2, 2), 'n': n, 't': t, 'at': at, 'e': et, 'd': data})
+    if time.time() >= nextw:
+        for b, n, f, x, lvl in APS:
+            out({'k': 'wifi', 'a': b, 'r': lvl + random.randint(-3, 3), 'n': n, 'f': f, 'x': x})
+        nextw = time.time() + 8

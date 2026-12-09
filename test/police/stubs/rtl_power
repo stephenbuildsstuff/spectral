@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): rtl_power -f lo:hi:bin ... out.csv, made-up levels: a floor near -50 dB and
+strong carriers on 773.94375, 856.9875 and 859.9875 MHz (as if those control channels were heard)."""
+import random, sys, time
+a = sys.argv[1:]
+lo, hi, b = a[a.index('-f') + 1].split(':')
+lo, hi, b = float(lo.rstrip('M')) * 1e6, float(hi.rstrip('M')) * 1e6, float(b.rstrip('k')) * (1e3 if 'k' in b else 1)
+out = a[-1]
+on = [773.94375e6, 856.9875e6, 859.9875e6]
+with open(out, 'w') as f:
+    h = lo
+    while h < hi:
+        h2 = min(hi, h + 1.6e6)
+        n = int((h2 - h) / b)
+        vals = []
+        for i in range(n):
+            fz = h + i * b
+            v = -50 + random.gauss(0, 1.2)
+            if any(abs(fz - c) < b for c in on):
+                v += 22
+            vals.append('%.2f' % v)
+        f.write('2026-11-17, 04:40:00, %d, %d, %.2f, 100, %s\n' % (h, h2, b, ', '.join(vals)))
+        h = h2
+time.sleep(1.5)

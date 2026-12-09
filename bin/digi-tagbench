@@ -1,0 +1,207 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""digi-tagbench: watch the trackers in the room and say the moment one of them separates from its owner.
+
+WHY THIS EXISTS. stephenbuildsstuff, 2 December 2026: "Also I have a few tags of my own I would like to test without
+needing to leave the house."
+
+He can. A tracker goes into its SEPARATED state when it has not heard ITS OWNER'S devices for about half
+an hour (the Apple/Google draft puts the threshold at 30 minutes, s3.4.4). That is a fact about the OWNER
+being out of range, not about the tag being far from home - so you do not take the tag anywhere. You take
+the owner away from the tag: Bluetooth OFF on every device signed into the same account - phone, tablet,
+watch, laptop - the tag left on the bench next to the kit, and about half an hour. OTHER PEOPLE'S phones
+in the house do not count: a tag is only kept in near-owner state by devices on its own account.
+
+This is the thing that watches for the flip, so the half hour is measured rather than guessed - and so the
+moment a tag of yours is both SEPARATED and at arm's length, you know, because that is the one condition
+the AirTag beep measurement has been waiting for.
+
+IT TOUCHES NO RADIO AT ALL. It reads the radar's own API over the loopback - exactly what the screen is
+already showing - so nothing is stopped, nothing is transmitted, and the kit stays usable while it
+watches. (digi-tagprobe is the opposite: that one takes the radio, so the radar has to let go of it first -
+and the way to do that is to move the kit OFF the Radar screen, NOT `digi-radio stop`, which on this kit
+closes the radio window altogether. The listener drops itself ~15 s after nothing asks for it.)
+
+WHAT IT CANNOT DO, said plainly because the limit is the interesting part. It cannot follow ONE NAMED TAG
+across the flip. A tag near its owner re-randomises its address every 15 minutes, and its near-owner
+advertisement carries no identifier whatsoever - two bytes, measured on this kit. That is the design, and
+it is the reason a stranger cannot follow your tracker about. So this watches the ROOM: how many trackers
+are in range, what state each is in, and the moment a SEPARATED one appears where there was none.
+
+With your own tags on the bench and the owner's Bluetooth off, a new separated tracker at a strong signal
+is almost certainly yours - but that is an INFERENCE FROM THE ROOM, not an identification of the tag, and
+this tool says so every time rather than claiming more than it measured. The confirmation that it is yours
+is you: you are the one who knows what is on the bench.
+"""
+import argparse
+import json
+import sys
+import time
+import urllib.request
+
+URL = 'http://127.0.0.1:8090/api/state?radar=1'
+EVERY = 5.0              # seconds between reads; the radar's own listener is faster than this
+NEAR_DBM = -70           # "on the bench" rather than "somewhere in the building"
+DEFAULT_MINS = 45        # the 30-minute threshold, plus room for the tag to get round to advertising
+
+
+class Refused(Exception):
+    """Something that will not be done, with the reason. Nothing is touched."""
+
+
+def tell(line=''):
+    """print, flushed. Redirected to a file it would otherwise buffer and show nothing until it exits,
+    which found me out the first time it was run in the background - and saying things as they happen is
+    this tool's entire job."""
+    print(line, flush=True)
+
+
+def read_api(url=URL, secs=8):
+    """The radar's state block, or a Refused saying what went wrong. GET only; no token needed."""
+    try:
+        with urllib.request.urlopen(url, timeout=secs) as fh:
+            return json.loads(fh.read().decode('utf-8', 'replace'))
+    except Exception as exc:
+        raise Refused('the radar-s API did not answer (%s): is the page server up? '
+                      'Try: digi-radio status' % (str(exc)[:70]))
+
+
+def trackers(state):
+    """id -> what the radar says about one tracker, from a state block. Nothing else is looked at."""
+    out = {}
+    for e in ((state or {}).get('radar') or {}).get('devs') or []:
+        t = e.get('tag')
+        if not t:
+            continue
+        out[e.get('id') or '?'] = {'id': e.get('id') or '?', 'st': t.get('st') or 'unknown',
+                                   'sep': t.get('sep'), 'proto': t.get('proto') or '?',
+                                   'r': e.get('r'), 'm': e.get('m'), 'why': t.get('why') or '',
+                                   'name': e.get('n') or ''}
+    return out
+
+
+def counts(tags):
+    """The three numbers worth watching, and nothing more."""
+    return {'all': len(tags),
+            'sep': len([t for t in tags.values() if t['sep'] is True]),
+            'near': len([t for t in tags.values() if t['sep'] is False])}
+
+
+def describe(t):
+    return '%s %s %s%s' % (t['id'], t['proto'], t['st'],
+                           '' if t['r'] is None else ' at %d dBm (%.1f m)' % (t['r'], t['m'] or 0))
+
+
+def changes(before, after):
+    """What is different between two readings, in lines a person can read. Order: flips, then comings."""
+    out = []
+    for i, t in sorted(after.items()):
+        was = before.get(i)
+        if was and was['st'] != t['st']:
+            out.append('%s CHANGED: %s -> %s' % (t['id'], was['st'], t['st']))
+    for i, t in sorted(after.items()):
+        if i not in before:
+            out.append('new: %s' % describe(t))
+    for i, t in sorted(before.items()):
+        if i not in after:
+            out.append('gone: %s' % describe(t))
+    return out
+
+
+def ready(tags, near=NEAR_DBM):
+    """The separated trackers close enough to be on the bench, strongest first.
+
+    `near` is not a safety rail here - this tool writes nothing. It is about usefulness: a separated tag
+    across the street is somebody else's lost property and is not what you put on the bench.
+    """
+    close = [t for t in tags.values() if t['sep'] is True and t['r'] is not None and t['r'] >= near]
+    return sorted(close, key=lambda t: -t['r'])
+
+
+def watch(read=None, mins=DEFAULT_MINS, every=EVERY, say=tell, sleep=time.sleep, near=NEAR_DBM):
+    """Read the radar until a separated tracker turns up, or the time runs out. Returns what it found.
+
+    `read` is passed in so this can be tested against a scripted room rather than a real one.
+    """
+    read = read or read_api
+    start = time.time()
+    end = start + mins * 60.0
+    before, first, seen_sep, reads = {}, None, [], 0
+    while True:
+        try:
+            state = read()
+            reads += 1
+        except Refused as exc:
+            say('! %s' % exc)
+            state = None
+        if state is not None:
+            tags = trackers(state)
+            for line in changes(before, tags):
+                say('%s  %s' % (time.strftime('%H:%M:%S'), line))
+            c = counts(tags)
+            if before == {} or c != counts(before):
+                say('%s  %d trackers in range: %d separated, %d with their owner'
+                    % (time.strftime('%H:%M:%S'), c['all'], c['sep'], c['near']))
+            close = ready(tags, near)
+            if close:
+                seen_sep = close
+                if first is None:
+                    first = time.time()
+                    say('')
+                    say('SEPARATED, AND CLOSE ENOUGH TO BE ON THE BENCH:')
+                    for t in close:
+                        say('    %s' % describe(t))
+                    say('')
+                    say('Which tag that is, is YOUR call: a near-owner advertisement carries no identifier,')
+                    say('so this is an inference from the room and not an identification of the tag.')
+                    say('If it is yours and it is in front of you, the next step takes the radio - and the')
+                    say('radar has to let go of it first. Move the kit OFF the Radar screen (B goes back):')
+                    say('the listener stops itself about 15 seconds after nothing is asking for it. Do NOT')
+                    say('use "digi-radio stop" for this - on this kit that closes the radio window.')
+                    say('    digi-tagprobe look       # reads only - nothing is written')
+                    say('    digi-tagprobe shot --yes # one connection, discover and write in the same one')
+                    return {'found': True, 'tags': close, 'reads': reads,
+                            'secs': round(time.time() - start)}
+            before = tags
+        if time.time() >= end:
+            say('')
+            say('%g minutes and %d read%s: nothing in range separated.'
+                % (mins, reads, '' if reads == 1 else 's'))
+            say('The tag decides when to switch, and it has no reason to hurry.')
+            say('If Bluetooth really is off on every device on that account, give it another half hour.')
+            say('If one of them is still on - a watch, a tablet, a laptop asleep but not off - the tag can')
+            say('hear it, and it will stay with its owner for as long as that lasts.')
+            return {'found': False, 'tags': seen_sep, 'reads': reads, 'secs': round(mins * 60.0)}
+        sleep(every)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description='Watch for a tracker separating from its owner.')
+    ap.add_argument('--mins', type=float, default=DEFAULT_MINS, help='how long to watch')
+    ap.add_argument('--every', type=float, default=EVERY, help='seconds between reads')
+    ap.add_argument('--near', type=int, default=NEAR_DBM, help='dBm that counts as "on the bench"')
+    ap.add_argument('--url', default=URL)
+    ap.add_argument('--once', action='store_true', help='print the room once and stop')
+    a = ap.parse_args(argv)
+    try:
+        if a.once:
+            tags = trackers(read_api(a.url))
+            c = counts(tags)
+            tell('%d trackers in range: %d separated, %d with their owner' % (c['all'], c['sep'], c['near']))
+            for t in sorted(tags.values(), key=lambda x: -(x['r'] if x['r'] is not None else -120)):
+                tell('  %-38s %s' % (describe(t), 'this kit cannot write to it' if t['why'] else ''))
+            return 0
+        tell('watching for up to %g minutes, reading the radar every %g s. Nothing is transmitted.'
+             % (a.mins, a.every))
+        r = watch(lambda: read_api(a.url), a.mins, a.every, near=a.near)
+        return 0 if r['found'] else 1
+    except Refused as exc:
+        print('refused: %s' % exc, file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        tell('\nstopped.')
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

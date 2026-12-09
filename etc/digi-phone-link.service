@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Spectral (job 362): keep the kit joined to the operator's iPhone over Bluetooth (its Personal Hotspot), and tell the radar's
+# Bluetooth listener how the link is. Off switch: touch /etc/digitalis/phone-link.off (or disable this service).
+[Unit]
+Description=Spectral phone link (an iPhone's hotspot over Bluetooth)
+After=bluetooth.service NetworkManager.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/digi-phone-link
+Restart=always
+RestartSec=10
+RuntimeDirectory=digitalis
+RuntimeDirectoryPreserve=yes
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# TEST STUB (off the kit): the SDR rail reads as on
+echo "$2: op dh | hi // GPIO$2 = output"

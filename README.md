@@ -1,0 +1,100 @@
+# Spectral
+
+Spectral is a radio and wireless toolkit for the ClockworkPi uConsole. It runs on the uConsole's own screen as one
+full-screen app driven by the D-pad, and brings together receiving, decoding, transmitting, Bluetooth and Wi-Fi tools
+that otherwise live in a PortaPack, a Flipper Zero and a dozen desktop programs.
+
+It is a Python page server (`share/radio_hub.py`) on `127.0.0.1:8090` and a single page (`share/index.html`),
+with small helpers for the parts that need root. The page server listens on the kit only. Web Access
+(`bin/digi-phone-web`) serves the same app over HTTPS to a phone or laptop on the adapters you choose, and only while
+it is open in Settings; the rest of the time that port answers with an "off" page. The receiver's remote control and
+sound stream are off until you turn them on.
+
+## What is in it
+
+| Screen | What it does |
+|---|---|
+| Listen | A receiver for any frequency and mode (WFM, NFM, AM, USB, LSB, CW), with spectrum, waterfall, favourites, scanning, recording (audio or raw I/Q), RDS, Morse decode, VOR bearing, a fox hunt, and remote control over the Gqrx rigctl subset. |
+| Ham radio | A transceiver face: the receiver for RX and a streaming push-to-talk key for TX on the amateur bands (needs a transmit-capable SoapySDR radio). |
+| Scan all | Sweeps the bands and lists what is active, with Wi-Fi, Bluetooth and Meshtastic counts. |
+| Radar | Bluetooth LE and Wi-Fi devices nearby, passively: trackers (Find My and the Apple/Google unwanted-tracker spec), whether a tracker is separated from its owner, a "following you" estimate, ringing a tracker, maker beacons, the Flock camera watch, and movement sensing. |
+| Police | P25 and DMR voice near the kit, from the GPS and the FCC licence database. Encrypted calls are skipped and labelled, never decoded. |
+| Aircraft, Ships, APRS | ADS-B, AIS and APRS on maps, with the map tiles cached on the kit. |
+| Satellites | Meteor-M weather pictures through SatDump, with pass times. |
+| Sensors, Remotes | rtl_433's decoders, the pulse analyser, encoder families, rolling or fixed codes, captures, and reading a recording back as a remote. |
+| Files | Recordings, captures, pictures and notes: play, trim, read, shred. |
+| Mesh | MeshCore and Meshtastic on the board's LoRa radio, one at a time. |
+| Wi-Fi | Monitor mode, a listen-only survey, a survey log in WiGLE's CSV format, sniffers, Kismet and Wireshark, and the standard Kali audit tools by hand. |
+| Network | Scans of the network the kit is on (nmap in tiers), speed, reachability and a draft report. |
+| Index | Every tool by name, including PortaPack and Flipper names, and the ones left out on purpose with the reason. |
+| Settings | Screen, theme, Web Access, adapters, tiles, a self-check and an antenna guide. |
+
+The transmit tools (Remotes → Transmit and Ham radio) build frames for fixed-code remotes, Security+ 1.0, KeeLoq
+fields, TouchTunes, APRS, RTTY, SSTV, POCSAG coaster pagers, selective call, DTMF, MDC-1200, Morse, push-to-talk
+voice, a tone and "paint the waterfall". Where a decoder we did not write exists, the tests read our own samples
+back with it (rtl_433, direwolf, multimon-ng, minimodem, pysstv), and on the kit "Check a frame" runs rtl_433 on a
+frame before you send it. The Index says how each one was checked.
+
+## Hardware
+
+- ClockworkPi uConsole with a Raspberry Pi Compute Module 4, running Kali Linux (the community uConsole image).
+- HackerGadgets AIO V2 board: RTL-SDR (RTL2832U and R860, about 24 to 1766 MHz), SX1262 LoRa radio, GPS, real-time
+  clock. Its power rails are switched by HackerGadgets' `aiov2_ctl`.
+- For transmitting and wider receive: a SoapySDR radio with a transmit channel, such as a HackRF or a LimeSDR. These
+  transmit paths have been tested against a stand-in radio and independent decoders; none has been used on the air
+  yet. (The LoRa radio transmits through Meshtastic or MeshCore, and the CM4's Bluetooth rings trackers.)
+- For Wi-Fi monitor mode on the CM4's own chip: a nexmon driver, or a USB adapter that supports monitor mode.
+
+## Status
+
+Spectral has been developed on one kit and is in daily use there. It is not packaged yet: `docs/INSTALL.md` says
+where every file goes and what each screen needs, but there is no installer, and a fresh install has not been
+walked through end to end. The app assumes the desktop user is `kali`.
+
+A few features call helper programs that are not in this repository (`digi-monitor` for monitor mode, `digi-range`,
+`digi-jobvault`, `aiov2_ctl`); those features report the missing program instead of working.
+
+## Using it lawfully
+
+Spectral receives and transmits radio, and some of what it can do is regulated. Some facts worth knowing before
+using it:
+
+- Transmitting needs the right to transmit on that frequency. The transmit paths accept only the ISM band centres,
+  the FM broadcast band for low-power RDS, and the amateur bands, which need an amateur licence (Spectral does not
+  check that you hold one). The band table is in `share/txlib.py`.
+- The Wi-Fi audit tools send deauthentication and other frames. Use them only on networks you own or have written
+  permission to test.
+- Spectral does not include jammers, imitations of public-safety or navigation signals (GPS, ADS-B, distress
+  beacons, SAME, P25, VOR), or tools that send pairing pop-ups to strangers' phones. The Index lists them with the
+  reasons.
+- Encrypted P25 and DMR calls are skipped and labelled, and no key can be configured.
+- Laws on receiving and recording communications differ between countries. This is not legal advice.
+
+Every transmission and refusal is written to an audit log on the kit (`Remotes → Transmit → What has been sent`).
+
+## Tests
+
+```
+python3 test/run_unit.py
+```
+
+runs the unit and mutation tests one at a time. They need Python 3 (tested with 3.12 and 3.13) and numpy; tests that need something
+else (GNU Radio, rtl_433, direwolf, ffmpeg, a meshtasticd built for simulation...) say SKIP and why when it is
+missing. Nothing in them transmits or needs a radio. The page tests drive the real page in a browser against a
+made-up kit; `test/README.md` explains both.
+
+## Security
+
+`SECURITY.md` describes the trust model (who can do what on the kit and over Web Access), the known open items, and
+how to report a problem.
+
+## Licence
+
+Spectral is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. See `LICENSE`. Data and methods that come from other projects are listed, with their licences, in
+`THIRD_PARTY.md`.
+
+Copyright (C) 2026 Stephen Paul.
+
+Much of the code was written with Claude, Anthropic's AI model, working with the author; the commits say so.

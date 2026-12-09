@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Spectral on the phone (job 363): added to the kit's own page by digi-phone-web. The kit's screen never gets this. */
+html.phone { -webkit-text-size-adjust:100%; }
+.phone * { -webkit-tap-highlight-color:transparent; }
+.phone button, .phone .f, .phone .item { touch-action:manipulation; }
+.phone body { overflow:hidden; }
+.phone header { height:auto; min-height:34px; padding-top:env(safe-area-inset-top); padding-left:max(8px, env(safe-area-inset-left));
+  padding-right:max(8px, env(safe-area-inset-right)); }
+.phone main { top:var(--hdrh, 34px); bottom:calc(56px + env(safe-area-inset-bottom)); left:env(safe-area-inset-left); right:env(safe-area-inset-right); }
+.phone footer { display:none; }                                    /* the D-pad hints: the touch bar does B and Y */
+#pbar { position:absolute; left:0; right:0; bottom:0; z-index:2500; display:flex; gap:10px; height:calc(56px + env(safe-area-inset-bottom));
+  padding:7px max(10px, env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background:var(--foot); border-top:1px solid var(--line); }
+#pbar button { flex:1; min-width:0; font:600 16px -apple-system, system-ui, sans-serif; color:var(--text); background:var(--panel2);
+  border:1px solid var(--line); border-radius:12px; padding:0 6px; white-space:nowrap; }
+#pbar button:active { background:var(--focusbg, #26264a); }
+#pbar button.stop { color:var(--red); border-color:var(--badedge); }
+.phone #toast { top:calc(var(--hdrh, 34px) + 6px); max-width:calc(100% - 16px); }
+.phone .item { min-height:30px; }                                  /* rows a finger can hit */
+/* Full parity (job 364): the phone shows the kit's whole Wi-Fi screen. A few rows (Wireshark, the Kismet page) open a
+   window on the kit's own screen, so they only help with someone at the kit; they are shown, not hidden. */
+.phone #r-list .item { padding:5px 8px; }
+
+@media (orientation: landscape) and (max-height: 500px) {           /* a phone on its side: every pixel of height counts */
+  .phone main { bottom:calc(40px + env(safe-area-inset-bottom)); }
+  #pbar { height:calc(40px + env(safe-area-inset-bottom)); padding-top:4px; padding-bottom:calc(4px + env(safe-area-inset-bottom)); }
+  #pbar button { font-size:14px; }
+}
+@media (orientation: portrait) {
+  .phone header { flex-wrap:wrap; row-gap:4px; padding-bottom:5px; }
+  .phone .chip { font-size:11px; padding:1px 4px; }
+  .phone #c-clock { display:none; }                                /* the phone has its own clock */
+  .phone #now { order:9; flex:1 1 100%; }
+  .phone .chips { flex-wrap:wrap; row-gap:4px; flex:1 1 auto; justify-content:flex-end; }
+  .phone #v-home.on { grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:minmax(92px, auto); overflow-y:auto; align-content:start; }
+  .phone .tile .s { white-space:normal; }
+  .phone .view.on { flex-direction:column; overflow-y:auto; }          /* a screen's parts one under the other */
+  .phone .cols { flex-direction:column; flex:none; width:100%; }
+  .phone .side { width:auto; flex:none; }
+  .phone .panel { flex:none; }
+  /* comfier thumb spacing on the Wi-Fi workspace (job 365): full-width rows (were pinned to 250px), bigger taps, more gap */
+  .phone #v-wifi .rows { width:100%; gap:9px; overflow:visible; }
+  .phone #v-wifi .row { min-height:46px; padding:9px 14px; }
+  .phone #v-wifi .row .k { font-size:13px; }
+  .phone #v-wifi .row .v { font-size:15px; max-width:62vw; }
+  .phone #v-wifi .wasep { font-size:12px; padding:12px 8px 4px; }
+  .phone .radarbox { width:auto; flex:none; }
+  .phone canvas#radar { height:min(58vw, 250px); }
+  .phone .rpanel { min-height:70vh; }
+  .phone #r-detail { position:fixed; top:var(--hdrh, 34px); bottom:calc(56px + env(safe-area-inset-bottom)); left:0; right:0; border-radius:0; }
+  .phone #r-detail .rr .l { width:42%; }
+  .phone #v-radar .btns { flex-wrap:wrap; }
+  .phone .leaflet-container { min-height:58vh; }
+  .phone .mbar { flex-wrap:wrap; }                                  /* Mesh: the switch, then the tabs, then list over chat */
+  .phone .mbar #mx-air { flex:1 1 100%; }
+  .phone .mtabs { flex:1 1 100%; flex-wrap:wrap; }
+  .phone .mtabs button.f { flex:1 1 30%; padding:7px 4px; font-size:13px; }
+  .phone .mbody { flex:none; }
+  .phone .mpane.on { flex-direction:column; }
+  .phone .mlist { width:auto; height:36vh; }
+  .phone .mside { min-height:52vh; }
+}

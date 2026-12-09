@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""TEST STUB (off the kit): gpspipe for a kit that is WALKING.
+
+A 3D fix that moves east at about 1.4 m/s from a made-up start, worked out from the wall clock - so each fresh
+call (the status bar makes one every 4 s) gives a position a few metres on from the last, and the survey sees a
+track rather than one point. Touch /tmp/digi-wd-nofix (or set DIGI_WD_NOFIX=1) for a receiver with no fix, which is the case the
+Wardrive screen has to handle without looking broken. It is a FILE and not only an environment variable
+because the page server runs under env -i with a fixed list, so a variable set by a test never reaches it.
+
+The start is Denver, like the rest of the made-up kit's position (job 347). Nothing here is a real place the
+kit has ever been.
+"""
+import json
+import os
+import sys
+import time
+
+LAT0, LON0 = 39.740000, -104.990000
+EAST_MPS = 1.4                        # a walking pace
+T0 = float(os.environ.get('DIGI_WD_T0') or 0) or (time.time() // 600) * 600   # a 10-minute epoch, so it restarts
+a = sys.argv[1:]
+n = int(a[a.index('-n') + 1]) if '-n' in a else 10 ** 9
+NOFIX_FILE = '/tmp/digi-wd-nofix'
+k = 0
+
+
+def emit(o):
+    global k
+    print(json.dumps(o), flush=True)
+    k += 1
+    if k >= n:
+        sys.exit(0)
+
+
+emit({'class': 'VERSION', 'release': '3.27.5'})
+emit({'class': 'DEVICES', 'devices': [{'class': 'DEVICE', 'path': '/dev/ttyS0', 'driver': 'NMEA0183'}]})
+emit({'class': 'WATCH', 'enable': True, 'json': True})
+while True:
+    now = time.time()
+    nofix = os.environ.get('DIGI_WD_NOFIX') == '1' or os.path.exists(NOFIX_FILE)
+    east = EAST_MPS * max(0.0, now - T0)
+    lon = LON0 + east / (111320.0 * 0.767)        # cos(39.74 deg)
+    if nofix:
+        emit({'class': 'TPV', 'device': '/dev/ttyS0', 'mode': 1})
+        emit({'class': 'SKY', 'device': '/dev/ttyS0',
+              'satellites': [{'PRN': p, 'used': False, 'ss': 18} for p in (3, 7, 11)]})
+    else:
+        emit({'class': 'TPV', 'device': '/dev/ttyS0', 'mode': 3, 'time': time.strftime('%Y-%m-%dT%H:%M:%S.000Z',
+              time.gmtime(now)), 'lat': round(LAT0, 7), 'lon': round(lon, 7), 'altHAE': 1609.3,
+              'speed': EAST_MPS, 'eph': 6.4, 'epx': 4.5, 'epy': 4.5})
+        emit({'class': 'SKY', 'device': '/dev/ttyS0',
+              'satellites': [{'PRN': p, 'used': p % 7 != 0, 'ss': 30 + (p % 9)} for p in range(1, 19)]})
+    time.sleep(0.2)

@@ -1,0 +1,32 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A stand-in for SatDump in the cloud tests (no radio): `satdump live PIPELINE OUTDIR ... --timeout N` waits a few
+seconds (DIGI_SAT_STUB_SECS, default 6) instead of N, then writes two small PNG 'pictures' into OUTDIR/MSU-MR and
+ends; the arguments go to OUTDIR/args.txt."""
+import os
+import struct
+import sys
+import time
+import zlib
+
+a = sys.argv[1:]
+if len(a) < 3 or a[0] != 'live':
+    print('satdump stand-in: only "live" is made up', file=sys.stderr)
+    sys.exit(1)
+out = a[2]
+os.makedirs(os.path.join(out, 'MSU-MR'), exist_ok=True)
+open(os.path.join(out, 'args.txt'), 'w').write(' '.join(a))
+time.sleep(float(os.environ.get('DIGI_SAT_STUB_SECS', '6')))
+
+
+def png(path, w, h, seed):
+    rows = b''.join(b'\x00' + bytes(((x * 7 + y * 3 + seed) % 256) for x in range(w)) for y in range(h))
+    def chunk(t, d):
+        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+
+
+png(os.path.join(out, 'MSU-MR', 'MSU-MR-1.png'), 160, 120, 0)
+png(os.path.join(out, 'MSU-MR', 'rgb_MSU-MR_221.png'), 160, 120, 90)
+print('stand-in: wrote 2 pictures')

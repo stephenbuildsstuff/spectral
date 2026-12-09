@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=FT8 and WSJT modes
+Comment=WSJT-X: FT8, FT4, WSPR. Feed it the monitor of Built-in Audio Stereo
+Exec=wsjtx
+Icon=network-wireless
+Terminal=false
+Categories=X-DIGITALIS-Wireless;X-DW-Radio;
+X-DW-Order=55

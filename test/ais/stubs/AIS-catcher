@@ -1,0 +1,21 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A stand-in for AIS-catcher in the cloud tests (no radio): prints made-up NMEA lines from DIGI_AIS_TRAFFIC with their
+timing, round and round, as AIS-catcher -o 1 would. Arguments are written to DIGI_AIS_ARGS if set."""
+import os
+import sys
+import time
+
+if os.environ.get('DIGI_AIS_ARGS'):
+    open(os.environ['DIGI_AIS_ARGS'], 'w').write(' '.join(sys.argv[1:]))
+rows = [l.rstrip('\n').split('\t', 1) for l in open(os.environ.get('DIGI_AIS_TRAFFIC', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'traffic.txt')))]
+w0 = time.time()
+span = float(rows[-1][0]) + 1
+k = 0
+while True:
+    for t, line in rows:
+        wait = w0 + k * span + float(t) - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        print(line, flush=True)
+    k += 1

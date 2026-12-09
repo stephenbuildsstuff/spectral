@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=SSTV and weather fax
+Comment=QSSTV: pictures off HF. Feed it the monitor of Built-in Audio Stereo
+Exec=qsstv
+Icon=applications-graphics
+Terminal=false
+Categories=X-DIGITALIS-Wireless;X-DW-Radio;
+X-DW-Order=53

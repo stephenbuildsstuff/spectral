@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Radiosonde (weather balloon)
+Comment=The rs1729 decoders. Needs the sonde's frequency - find it on Listen first
+Exec=digi-sonde
+Icon=weather-few-clouds
+Terminal=true
+Categories=X-DIGITALIS-Wireless;X-DW-Radio;
+X-DW-Order=58

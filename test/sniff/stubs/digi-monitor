@@ -1,0 +1,10 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# TEST STUB (off the kit): a veth named wlan0mon in this network namespace stands in for nexmon's monitor interface
+[ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
+case "${1:-status}" in
+start) [ -e /sys/class/net/wlan0mon ] && { echo "wlan0mon is already on."; exit 0; }
+       ip link add wlan0mon type veth peer name wlmon-peer && ip link set wlan0mon up && echo "Monitor mode on: wlan0mon (stub)" ;;
+stop)  [ -e /sys/class/net/wlan0mon ] && ip link del wlan0mon; echo "Monitor mode off (stub)" ;;
+*)     ip -br link show wlan0mon 2>/dev/null || echo "off" ;;
+esac

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ACARS aircraft messages
+Comment=acarsdec on the VHF ACARS channels. It takes the radio, so let the receiver go first
+Exec=digi-acars
+Icon=applications-internet
+Terminal=true
+Categories=X-DIGITALIS-Wireless;X-DW-Radio;
+X-DW-Order=56

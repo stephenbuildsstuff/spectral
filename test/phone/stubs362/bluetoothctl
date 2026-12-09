@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+import json, os, sys
+st = json.load(open(os.environ['STUBSTATE']))
+open(os.environ['STUBLOG'], 'a').write('bluetoothctl %s\n' % ' '.join(sys.argv[1:]))
+if sys.argv[1:2] == ['info']:
+    print('Device %s (public)' % (sys.argv[2] if len(sys.argv) > 2 else ''))
+    print('\tName: a phone')
+    print('\tPaired: yes')
+    print('\tConnected: %s' % ('yes' if st.get('bt_connected') else 'no'))
