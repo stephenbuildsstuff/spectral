@@ -1,0 +1,23 @@
+name: Feature idea
+description: Something Spectral could do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bigger ideas are easier to talk through in Discussions first. Some things Spectral will not do, such as jammers, imitations of public-safety or navigation signals, or decoding encrypted traffic; `CONTRIBUTING.md` lists them.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Spectral to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, and how would you use it?
+  - type: textarea
+    id: needs
+    attributes:
+      label: Hardware or programs it would need
+      description: For example a HackRF, a USB Wi-Fi adapter, or a decoder that Debian packages.

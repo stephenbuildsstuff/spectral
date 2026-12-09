@@ -130,6 +130,13 @@ else (GNU Radio, rtl_433, direwolf, ffmpeg, a meshtasticd built for simulation..
 missing. Nothing in them transmits or needs a radio. The page tests drive the real page in a browser against a
 made-up kit; `test/README.md` explains both.
 
+## Contributing
+
+Bug reports, tests on real hardware, fixes to the docs and code are all welcome. `CONTRIBUTING.md` says how, and what
+Spectral will not do; questions and ideas go to [Discussions](https://github.com/stephenbuildsstuff/spectral/discussions).
+Issues labelled [good first issue](https://github.com/stephenbuildsstuff/spectral/labels/good%20first%20issue) are a
+good place to start.
+
 ## Support
 
 Spectral is free, and it is made by one person with more ideas than money. If it has earned a place on your

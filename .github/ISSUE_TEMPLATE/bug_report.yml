@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Spectral does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. A security problem? Please use the Security tab ("Report a vulnerability") instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Compute module
+      options:
+        - CM4
+        - CM5
+        - Not a uConsole, or not sure
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: Operating system image
+      placeholder: Rex's Debian 13 (Trixie), kernel 7.1.4
+  - type: input
+    id: version
+    attributes:
+      label: Spectral version
+      description: The output of `dpkg-query -W spectral`, or the commit if you installed by hand.
+  - type: textarea
+    id: setup
+    attributes:
+      label: What spectral-setup says
+      description: Run `spectral-setup` (no sudo) and paste what it prints.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages and logs
+      description: The screen's own message, and anything relevant from `$XDG_RUNTIME_DIR/digi-radio/` (server.log, browser.log). Remove anything you would rather not share, like your position.
+      render: text
