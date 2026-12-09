@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spectral apt repository</title>
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d24; }
+  pre, code { font: 14px ui-monospace, Menlo, Consolas, monospace; background: #f2f2f5; }
+  pre { padding: .8rem 1rem; overflow-x: auto; border-radius: 6px; }
+  code { padding: 0 .2rem; }
+  @media (prefers-color-scheme: dark) { body { background: #0d1117; color: #e6e6ea; } pre, code { background: #1b2028; } a { color: #6cb6ff; } }
+</style>
+<h1>Spectral apt repository</h1>
+<p>Debian packages of <a href="https://github.com/stephenbuildsstuff/spectral">Spectral</a>, a radio and wireless
+toolkit for the ClockworkPi uConsole with the HackerGadgets AIO V2 board, made for Rex's Debian 13 (Trixie) image.
+0.1.0 is a pre-release: tested on Debian 13, not yet on a uConsole.</p>
+
+<h2>Install</h2>
+<pre>curl -LO https://github.com/stephenbuildsstuff/spectral/releases/download/v0.1.0/spectral_0.1.0_all.deb
+sudo apt install ./spectral_0.1.0_all.deb
+spectral-setup</pre>
+<p>The package adds this repository, so later versions come with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>.
+<code>spectral-setup</code> checks the board and lists what each screen still needs.</p>
+
+<h2>Or add the repository first</h2>
+<pre>sudo install -d /etc/apt/keyrings
+curl -fsSL https://stephenbuildsstuff.github.io/spectral/spectral-archive-keyring.gpg | sudo tee /etc/apt/keyrings/spectral-archive-keyring.gpg &gt; /dev/null
+curl -fsSL https://stephenbuildsstuff.github.io/spectral/spectral.sources | sudo tee /etc/apt/sources.list.d/spectral.sources &gt; /dev/null
+sudo apt update &amp;&amp; sudo apt install spectral</pre>
+<p>These are the same two files the package installs. The repository is signed with the key
+<code>2101 F628 D811 622F 28F2  DCD2 FF36 3A2A A70C 8968</code>
+(<a href="spectral-archive-keyring.asc">ASCII-armoured copy</a>).</p>
+</html>
