@@ -591,6 +591,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             a = json.loads(raw or b'')
         except ValueError:
             a = None
+        if isinstance(a, dict) and (a.get('a') in ('vault_open', 'vault_close') or (a.get('a') == 'wa_save' and a.get('pass'))):
+            return self.send(200, json.dumps({'ok': False, 'msg': 'Open or close the job vault on the kit itself: '
+                                              'its passphrase is typed only there.'}).encode(), 'application/json')
         nl = note_line(a)                                   # full parity: everything is forwarded; the sensitive ones are noted
         if nl:
             log('phone: ' + nl)

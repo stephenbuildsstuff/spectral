@@ -44,8 +44,8 @@ simulated, and the police systems are public FCC licence records near Denver.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/listen.png" alt="The Listen screen tuned to 162.550 MHz NFM, NOAA weather channel WX7, with the tuning controls on the left and a spectrum and waterfall showing five weather channels"><br>Listen on the NOAA weather channels, with the spectrum and waterfall.</td>
-<td width="50%" valign="top"><img src="docs/images/radar.png" alt="The Radar screen: a sweep with nearby tags on the left, and a Bluetooth tracker's card on the right, marked medium confidence and away from its owner for two minutes, with Ring, Watch, Snooze and Ignore buttons"><br>Radar with a tracker's card open: away from its owner and seen at two places.</td>
+<td width="50%" valign="top"><img src="docs/images/listen.png" alt="The Listen screen tuned to 162.550 MHz NFM, NOAA weather channel WX7, with the tuning controls on the left and a spectrum and waterfall of the weather channels"><br>Listen on the NOAA weather channels, with the spectrum and waterfall.</td>
+<td width="50%" valign="top"><img src="docs/images/radar.png" alt="The Radar screen: a sweep with nearby tags on the left, and a Bluetooth tracker's card on the right, marked high confidence: away from its owner for three minutes and heard at three places, with Ring, Watch, Snooze and Ignore buttons"><br>Radar with a tracker's card open: away from its owner and heard at three places.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/police.png" alt="The Police screen listing P25 trunked sites near Denver by distance, with their tower and channel counts"><br>Police: P25 sites near the GPS fix, from the FCC licence list.</td>
@@ -53,7 +53,7 @@ simulated, and the police systems are public FCC licence records near Denver.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/index.png" alt="The Index open on the Transmit group, with Check a frame selected: it builds the samples and has rtl_433 decode them, and nothing is transmitted"><br>The Index, open on the transmit tools.</td>
-<td width="50%" valign="top"><img src="docs/images/phone.png" alt="Two phone screens over Web Access: the home screen's tiles in two columns, and Radar with the nearest tag 1.3 m away, each with Back, Home and Stop radio buttons along the bottom"><br>Web Access on a phone: the home screen and Radar.</td>
+<td width="50%" valign="top"><img src="docs/images/phone.png" alt="Two phone screens over Web Access: the home screen's tiles in two columns, and Radar with the nearest tag 1.5 m away, each with Back, Home and Stop radio buttons along the bottom"><br>Web Access on a phone: the home screen and Radar.</td>
 </tr>
 </table>
 

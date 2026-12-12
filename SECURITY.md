@@ -21,7 +21,16 @@ shared with untrusted local accounts it is not.
 `digi-wifi-audit`, `digi-mesh`) are run with `sudo -n` and need a sudoers entry for the desktop user (see
 `docs/INSTALL.md`). Each checks its own arguments: the Wi-Fi audit runner, for example, writes its log in a
 root-owned folder without following links, accepts only plain network names, and writes captures only to the job
-folder or its own run folder. They still give the desktop user the radio and capture powers they exist for.
+folder or its own run folder. Its `save` copies the newest handshake capture from its run folder into the job
+vault's `sniff` folder and nowhere else: the folder must be reached with no link on the way and belong to a user
+other than root, the copy is created new (never through a link) and handed to that user through the open file.
+It keeps each run's tool output root-only in `/var/log/digitalis/wifi-audit-runs` (the newest 30). The helpers
+still give the desktop user the radio and capture powers they exist for.
+
+**The job vault.** Spectral can open and close the job vault (`digi-jobvault`, not part of this repository). The
+passphrase is typed on the kit's own screen in a box that hides it, sent to `sudo -n digi-jobvault open --stdin`
+on its standard input, and kept nowhere and never logged. Web Access refuses to open or close the vault, or to
+send a passphrase with Save capture: the passphrase is typed only on the kit.
 
 **Web Access.** `digi-phone-web` serves Spectral on the adapters chosen in Settings, over HTTPS, and only while Web
 Access is open; it closes by itself when its time is up. A new device pairs with a code shown on the kit's own
@@ -57,4 +66,5 @@ These were found in the code review of 9 December 2026 and left as they are, by 
 - A Meshtastic frequency override set from the Mesh screen's settings is not checked against the band table.
 - The CTCSS tone is checked to be a finite, non-negative number, not one of the standard tones.
 - The helper programs this repository does not include (`digi-monitor`, `digi-range`, `digi-jobvault`, `aiov2_ctl`)
-  were not reviewed.
+  were not reviewed. Nor were the first kit's own switches added in December 2026 (`digi-tailscale`,
+  `digi-artex-window`, `digi-spectral-drive`): Spectral shows their rows and banner only where they are installed.

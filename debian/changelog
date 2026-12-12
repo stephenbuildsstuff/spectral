@@ -1,3 +1,23 @@
+spectral (0.2.0) unstable; urgency=medium
+
+  * The Orbiter theme is the default: a starfield and a synthwave floor, glass
+    panels with amber corners, VFD cyan. Cyber and Terminal stay in Settings >
+    Look > Theme, and every browser moves to Orbiter once.
+  * The page server starts again when it dies on its own (killed for memory, a
+    crash), not after a stop on purpose; a size log in
+    ~/.local/state/digi-radio/server-mem.log; kill -USR2 traces its memory.
+  * Wi-Fi audit: Save capture copies the newest handshake capture into the job
+    vault; a failed run says why, with MAC addresses masked; a stopped capture
+    keeps its result; each run's output is kept root-only, the newest 30.
+  * The job vault opens and closes from Spectral where digi-jobvault is
+    installed; its passphrase is typed only on the kit, never over Web Access.
+  * Phone link: digi-phone-link --ops N keeps the tether persistent for N
+    minutes, for a session where it is the only way in.
+  * Settings shows the Tailscale and ARTEX window switches, and the page a
+    drive banner, only where their helpers are installed.
+
+ -- Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>  Sat, 12 Dec 2026 18:41:34 +0000
+
 spectral (0.1.0) unstable; urgency=medium
 
   * First package, for Rex's Debian 13 (Trixie) uConsole image: everything under

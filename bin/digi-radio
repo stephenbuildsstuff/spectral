@@ -752,7 +752,7 @@ def ensure_server(env):
         except (OSError, ValueError, IndexError):
             return True
     with open(os.path.join(d, 'server.log'), 'w') as f:
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), '_serve'], env=env, stdout=f,
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), '_keep'], env=env, stdout=f,
                          stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, cwd=env['HOME'])
     for _ in range(40):
         if server_up():
@@ -782,6 +782,71 @@ def show_window(env):
         cmd = ['firefox', '--new-window', URL]
     spawn(cmd, log, env)
     return 'opened'
+
+
+KEEP_SIZE_EVERY = 300                      # seconds between two lines of the page server's size log
+KEEP_MAX_STARTS = 5                        # restarts allowed in KEEP_WINDOW seconds before the keeper gives up
+KEEP_WINDOW = 600
+
+
+def keep_serving():
+    """Run the page server and start it again if it dies on its own: killed for memory (10 Dec 2026: the kernel
+    killed it at 1.5 GB after a week, and the page's Stop had nothing to talk to), or a crash. A server stopped on
+    purpose (SIGTERM: the window closed, or a newer copy replacing it) is not started again, nor one whose port
+    another server already holds. Every few minutes its size and thread count go to a small log that survives a
+    restart (~/.local/state/digi-radio/server-mem.log), to find what makes it grow."""
+    d = rtdir()
+    logdir = os.path.join(os.path.expanduser('~'), '.local', 'state', 'digi-radio')
+    os.makedirs(logdir, exist_ok=True)
+    memlog = os.path.join(logdir, 'server-mem.log')
+
+    def note(line):
+        try:
+            if os.path.getsize(memlog) > 1 << 20:               # keep the log small: drop its older half
+                keep = open(memlog, encoding='utf-8', errors='replace').readlines()
+                with open(memlog, 'w', encoding='utf-8') as fh:
+                    fh.writelines(keep[len(keep) // 2:])
+        except OSError:
+            pass
+        try:
+            with open(memlog, 'a', encoding='utf-8') as fh:
+                fh.write('%s %s\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), line))
+        except OSError:
+            pass
+
+    def size(pid):
+        out = {}
+        try:
+            for ln in open('/proc/%d/status' % pid):
+                k, _, v = ln.partition(':')
+                if k in ('VmRSS', 'VmHWM', 'Threads'):
+                    out[k] = v.split()[0]
+        except OSError:
+            pass
+        return 'rss=%sMB peak=%sMB threads=%s' % (int(out.get('VmRSS', 0)) // 1024, int(out.get('VmHWM', 0)) // 1024,
+                                                  out.get('Threads', '?'))
+
+    starts = []
+    while True:
+        now = time.time()
+        starts = [t for t in starts if now - t < KEEP_WINDOW] + [now]
+        p = subprocess.Popen([sys.executable, os.path.abspath(__file__), '_serve'], stdin=subprocess.DEVNULL)
+        note('started pid=%d' % p.pid)
+        while True:
+            try:
+                rc = p.wait(timeout=KEEP_SIZE_EVERY)
+                break
+            except subprocess.TimeoutExpired:
+                note('pid=%d %s' % (p.pid, size(p.pid)))
+        note('ended pid=%d rc=%s' % (p.pid, rc))
+        print('page server ended rc=%s %s' % (rc, time.strftime('%F %T')), flush=True)
+        if rc in (0, -15, -2) or server_up():
+            return 0
+        if len(starts) >= KEEP_MAX_STARTS:
+            note('stopped restarting: %d starts in %d s' % (len(starts), KEEP_WINDOW))
+            return 1
+        time.sleep(3)
+        print('page server starting again %s' % time.strftime('%F %T'), flush=True)
 
 
 def close_window(env):
@@ -1265,10 +1330,43 @@ def tail(path, n):
         return []
 
 
+def trace_on_signal():
+    """kill -USR2 <page server>: the first time starts tracing its memory (tracemalloc, which slows it a little), each
+    later time appends what grew since then, largest first, to ~/.local/state/digi-radio/server-trace.txt."""
+    import signal
+    base = {}
+
+    def work():
+        import tracemalloc
+        out = os.path.join(os.path.expanduser('~'), '.local', 'state', 'digi-radio', 'server-trace.txt')
+        lines = []
+        if not tracemalloc.is_tracing():
+            tracemalloc.start(6)
+            base['snap'] = tracemalloc.take_snapshot()
+            lines.append('%s tracing started (pid %d)' % (time.strftime('%Y-%m-%dT%H:%M:%S'), os.getpid()))
+        else:
+            snap = tracemalloc.take_snapshot()
+            cur, peak = tracemalloc.get_traced_memory()
+            lines.append('%s traced %d MB now, %d MB peak; growth since tracing started:' % (
+                time.strftime('%Y-%m-%dT%H:%M:%S'), cur >> 20, peak >> 20))
+            for s in snap.compare_to(base['snap'], 'traceback')[:20]:
+                where = ' < '.join('%s:%d' % (os.path.basename(fr.filename), fr.lineno) for fr in s.traceback[:4])
+                lines.append('%+10d KB %+9d blocks  %s' % (s.size_diff >> 10, s.count_diff, where))
+        try:
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, 'a', encoding='utf-8') as fh:
+                fh.write('\n'.join(lines) + '\n')
+        except OSError:
+            pass
+
+    signal.signal(signal.SIGUSR2, lambda *_: threading.Thread(target=work, daemon=True).start())
+
+
 def serve():
     d = rtdir()
     with open(os.path.join(d, 'server.pid'), 'w') as f:      # pid and the version of digi-radio it runs
         f.write('%d %r' % (os.getpid(), code_version()))
+    trace_on_signal()
     lock, sensors, aprs, remotes = threading.Lock(), Sensors(), Aprs(), Remotes()
 
     def state():
@@ -1332,8 +1430,10 @@ def main():
         print(__doc__.strip())
         return 0
     as_root = os.geteuid() == 0
-    if sys.argv[1] in ('_serve', '_survey'):  # the page server and the scan run as the desktop user only
-        return 1 if as_root else serve() if sys.argv[1] == '_serve' else survey()
+    if sys.argv[1] in ('_serve', '_survey', '_keep'):  # the page server, its keeper and the scan: desktop user only
+        if as_root:
+            return 1
+        return serve() if sys.argv[1] == '_serve' else keep_serving() if sys.argv[1] == '_keep' else survey()
     if as_root and not os.environ.get('DIGI_RADIO_ROOT_DONE'):
         if sys.argv[1] not in ('status', 'open'):
             stop_sdr_users(True)                  # root can stop the readsb service; the rest runs as the user

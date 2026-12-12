@@ -23,6 +23,13 @@ by itself, the off switch being put on and taken off again, a restart - and, as 
 join that works resets all of it. The last stop is remembered in /var/lib/digitalis/phone-link.json, so a reboot gets
 one try rather than the whole flurry again.
 
+Ops mode (added Dec 2026) is for a field/ops session, when the kit's Wi-Fi is on monitor duty and this Bluetooth
+tether is the only admin link: `digi-phone-link --ops <minutes>` makes it stay persistent - it keeps retrying a
+refusing phone on a steady cadence and never gives up, so a hotspot that drops and comes back heals itself within
+the session. The connect/disconnect notices on the kit's own screen return while it retries a dead hotspot (the
+cost the normal quiet-after-a-few-tries behaviour avoids), which is fine with the kit in the bag during ops. It
+reverts on its own when the minutes are up, and a reboot clears it (tmpfs), so it cannot be left on by accident.
+
 It tells the radar's Bluetooth listener how the link is, in /run/digitalis/bt-link: "connecting" while it joins (the
 listener pauses its scanning, which otherwise starves the link), "linked" (the listener scans half the time), "idle".
 
@@ -34,6 +41,9 @@ written down.
   digi-phone-link            run (the service)
   digi-phone-link --status   one line: the state, the link's address on the phone's network, and why it is waiting
   digi-phone-link --join     try now, even if it had stopped trying (the service takes this up within a minute)
+  digi-phone-link --ops N    ops mode for N minutes (0 off): stay persistent - keep retrying the tether and never
+                             give up, so a drop during a session heals itself; it reverts to the normal quiet
+                             behaviour when the minutes are up (the window is on tmpfs, so a reboot clears it too)
 """
 import json, os, re, signal, subprocess, sys, time
 
@@ -50,6 +60,8 @@ QUICK_SECS = 8.0                                         # a join that fails fas
 GIVE_UP_LOOK = 60                                        # having stopped, look this often for a reason to try again
 GIVE_UP_RETRY = 6 * 3600                                 # ...and try anyway this often, in case nothing is noticed
 KEEPALIVE, MISSES = 30, 4
+OPS = '/run/digitalis/phone-link.ops'                    # ops mode window: {"until": epoch}. On+unexpired: stay persistent.
+ACTIVE_RETRY = 45                                        # ops mode: retry the tether this often, and never give up
 
 
 def run(*cmd, timeout=30):
@@ -111,6 +123,21 @@ def remembered():
         return None
 
 
+def ops_secs():
+    """Seconds left in the ops (persistent) window, or 0 when it is off or expired. Read fresh on every look."""
+    try:
+        with open(OPS) as f:
+            left = float(json.load(f).get('until', 0)) - time.time()
+        return int(left) if left > 0 else 0
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def set_ops(minutes):
+    """Turn ops mode on for N minutes (0 or less: off). The window lives on tmpfs, so a reboot clears it."""
+    _put(OPS, json.dumps({'until': time.time() + minutes * 60}) if minutes and minutes > 0 else '')
+
+
 def exists():
     rc, out = run('nmcli', '-t', '-f', 'NAME', 'connection', 'show')
     return rc == 0 and CON in out.splitlines()
@@ -151,10 +178,12 @@ class Keeper:
         self.refused, self.gave_up, self.stopped_at = 0, False, 0.0
         self.seen = None                                 # the phone's Bluetooth presence at the last look
         self.off_said = False
+        self.ops_said = False
         ts = remembered()
-        if ts is not None and 0 <= time.time() - ts < GIVE_UP_RETRY:
+        if ts is not None and 0 <= time.time() - ts < GIVE_UP_RETRY and not ops_secs():
             # It stopped trying not long ago (this is a restart or a reboot). Give this run ONE try - the hotspot may
             # be on now - and then stop again at the first refusal, rather than going through the whole flurry.
+            # (Not in ops mode: there it stays persistent from the start.)
             self.refused = len(REFUSED)
 
     def note(self, state, msg=None):
@@ -166,10 +195,13 @@ class Keeper:
     def clear(self):
         """Start the ladders over. Not the keepalive misses, which belong to a link that is up."""
         self.fails, self.refused, self.gave_up = 0, 0, False
+        self.ops_said = False
         why('')
 
     def resume_reason(self):
         """Why it should try again now, having stopped. None: keep waiting."""
+        if ops_secs():
+            return 'ops mode is on'
         if os.path.exists(JOIN):
             try:
                 os.remove(JOIN)
@@ -191,6 +223,16 @@ class Keeper:
         if self.refused == 1:
             log('the phone is there but will not share its hotspot (Personal Hotspot off?): trying again, less often')
         self.note('idle')
+        left = ops_secs()
+        if left:
+            # Ops mode: a session is in progress and this tether is the only admin link, so do NOT give up - keep
+            # retrying on a steady cadence until the hotspot is back. The connect/disconnect notices on the kit's own
+            # screen return while it retries a dead hotspot; that is the accepted cost, with the kit in the bag.
+            if not self.ops_said:
+                log('ops mode on: staying persistent - retrying every %d s until the hotspot is back' % ACTIVE_RETRY)
+                self.ops_said = True
+            why('ops mode: retrying the tether every %d s (%d min of ops left)' % (ACTIVE_RETRY, (left + 59) // 60))
+            return ACTIVE_RETRY
         if self.refused > len(REFUSED):
             self.gave_up, self.stopped_at = True, time.time()
             self.seen = present()
@@ -258,7 +300,8 @@ class Keeper:
         if self.fails == 1:
             log('the phone is not there (away, or its Bluetooth off): trying again, less often')
         self.note('idle')
-        return BACKOFF[min(self.fails - 1, len(BACKOFF) - 1)]
+        wait = BACKOFF[min(self.fails - 1, len(BACKOFF) - 1)]
+        return min(wait, ACTIVE_RETRY) if ops_secs() else wait
 
 
 def main(argv):
@@ -272,7 +315,9 @@ def main(argv):
         except OSError:
             waiting = ''
         lk = link()
-        print('%s%s%s' % (st, ' (%s %s)' % (lk[0], lk[1]) if lk else '', ' - ' + waiting if waiting and not lk else ''))
+        ops = ops_secs()
+        opsnote = ' [ops mode: %d min left]' % ((ops + 59) // 60) if ops else ''
+        print('%s%s%s%s' % (st, ' (%s %s)' % (lk[0], lk[1]) if lk else '', ' - ' + waiting if waiting and not lk else '', opsnote))
         return 0
     if '--join' in argv:
         _put(JOIN, 'join')
@@ -280,6 +325,20 @@ def main(argv):
             print('could not ask it to join: %s cannot be written' % JOIN)
             return 1
         print('asked: it tries within %d s (sooner if it was already trying)' % GIVE_UP_LOOK)
+        return 0
+    if '--ops' in argv:
+        i = argv.index('--ops')
+        try:
+            mins = int(argv[i + 1]) if i + 1 < len(argv) else 0
+        except ValueError:
+            print('usage: digi-phone-link --ops <minutes>   (0 to turn off)')
+            return 1
+        set_ops(mins)
+        if mins > 0:
+            print('ops mode on for %d min: the tether stays persistent (retries ~every %d s, never gives up), then '
+                  'reverts on its own. Takes effect within a minute or two.' % (mins, ACTIVE_RETRY))
+        else:
+            print('ops mode off: back to the normal quiet-after-a-few-tries behaviour.')
         return 0
     k = Keeper()
 
@@ -291,7 +350,10 @@ def main(argv):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     log('started')
-    if k.refused:
+    _ops = ops_secs()
+    if _ops:
+        log('ops mode is on (%d min left): staying persistent until it ends' % ((_ops + 59) // 60))
+    elif k.refused:
         log('it had stopped trying: one try now, then it stops again unless the phone answers')
     while True:
         try:

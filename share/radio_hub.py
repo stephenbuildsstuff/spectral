@@ -253,6 +253,27 @@ VAULT_TOOL = digiconf.helper('digi-jobvault')          # not part of Spectral
 SNIFF_TOOL = digiconf.sbin('digi-sniff')
 MONITOR_TOOL = digiconf.helper('digi-monitor')         # not part of Spectral
 WA_TOOL = digiconf.sbin('digi-wifi-audit')     # the Wi-Fi audit (transmit) runner: a time cap and a log, no scope gate
+TS_TOOL = digiconf.helper('digi-tailscale')            # Settings > Web Access: Tailscale on/off; not part of Spectral
+AW_TOOL = digiconf.helper('digi-artex-window')         # Settings: ARTEX's window; not part of Spectral
+DRIVE_TOOL = digiconf.helper('digi-spectral-drive', 'bin')   # the drive window; not part of Spectral
+VAULT_DIR = os.path.join(digiconf.user_home(), 'job')  # the job vault, mounted by digi-jobvault while it is open
+
+
+AI_DRIVE = '/run/digitalis/ai-drive'       # digi-spectral-drive: Claude is operating Spectral while its owner watches
+AI_BLOCK = frozenset((
+    'tx_send', 'brute_go', 'ham_ptt', 'ham_cw', 'wa_run', 'kiss_push', 'tag_ring_all', 'tag_sound',   # transmit
+    'files_shred', 'rec_del', 'sat_del', 'rm_forget',                                              # delete
+    'vault_open', 'vault_close', 'net_scan',                                                       # vault, scans
+    'tailscale', 'artex_window', 'phone_remote', 'phone_adapters'))                                # security settings
+
+
+def ai_drive():
+    """When Claude's drive window ends (epoch seconds), or 0 when none is on."""
+    try:
+        u = float(json.load(open(AI_DRIVE)).get('until', 0))
+        return u if u > time.time() else 0
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
 
 
 class WifiAudit:
@@ -741,6 +762,19 @@ class Kit:
                 if line.startswith('GENERAL.CONNECTION:'):
                     conn = line.split(':', 1)[1].strip() or None
         d['wifi'] = {'monitor': mon, 'conn': conn}
+        # Two kit-only switches: their rows are left out where their helper is not installed ('have': False).
+        d['tailscale'] = {'have': False}
+        if os.path.exists(TS_TOOL):
+            try:
+                d['tailscale'] = dict(json.loads(out_of(['sudo', '-n', TS_TOOL, 'status'], 8) or '{}'), have=True)
+            except Exception:
+                d['tailscale'] = {'running': False, 'state': 'off', 'up': False, 'ip': '', 'loginurl': '', 'have': True}
+        d['artex_window'] = {'have': False}
+        if os.path.exists(AW_TOOL):
+            try:
+                d['artex_window'] = dict(json.loads(out_of(['sudo', '-n', AW_TOOL, 'status'], 8) or '{}'), have=True)
+            except Exception:
+                d['artex_window'] = {'open': False, 'until': '', 'detail': 'closed', 'have': True}
         return d
 
 
@@ -3532,6 +3566,13 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
         what = a.get('a')
         if not isinstance(what, str) or not what:
             return False, 'that is not an action'
+        if what == 'ai_drive_off':                   # the banner's End: Spectral back in its owner's hands
+            r = run(['sudo', '-n', DRIVE_TOOL, 'off'], 15)
+            if r is not None and r.returncode == 0:
+                return True, 'Spectral is back in your hands'
+            return False, 'could not end the drive: ' + last_line(r, 'digi-spectral-drive did not run')
+        if what in AI_BLOCK and ai_drive():
+            return False, 'Claude is operating Spectral, so this stays in your hands: press End on the banner first'
         if what in ('tool', 'p25_start', 'ps_dv', 'listen', 'tune') and starting() and not (what in ('listen', 'tune')
                                                                                   and listen_running()):
             return False, 'still starting the last one: a moment'
@@ -4767,6 +4808,26 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                 return 'done' if r is not None and r.returncode == 0 else (r.stderr.strip()[-160:] if r else 'did not run')
             background(mon, 'monitor mode ' + ('on' if a['on'] else 'off'))
             return True, 'switching Wi-Fi monitor mode ' + ('on' if a['on'] else 'off')
+        if what == 'tailscale' and isinstance(a.get('on'), bool):
+            r = run(['sudo', '-n', TS_TOOL, 'on' if a['on'] else 'off'], 35)
+            if r is not None and r.returncode == 0:
+                try:
+                    return True, (json.loads(r.stdout).get('msg') or ('Tailscale ' + ('on' if a['on'] else 'off')))
+                except Exception:
+                    return True, 'Tailscale ' + ('on' if a['on'] else 'off')
+            return False, 'Tailscale %s failed: %s' % (('on' if a['on'] else 'off'), ((r.stderr or r.stdout).strip()[-140:] if r else 'did not run'))
+        if what == 'artex_window' and isinstance(a.get('on'), bool):
+            if a['on']:
+                r = run(['sudo', '-n', AW_TOOL, 'open', str(a.get('hours', 8))], 120)
+            else:
+                r = run(['sudo', '-n', AW_TOOL, 'close'], 80)
+            if r is not None and r.returncode == 0:
+                try:
+                    j = json.loads(r.stdout)
+                    return bool(j.get('ok')), (j.get('msg') or ('ARTEX window ' + ('open' if a['on'] else 'closed')))
+                except Exception:
+                    return True, 'ARTEX window ' + ('open' if a['on'] else 'closed')
+            return False, 'ARTEX window %s failed: %s' % (('open' if a['on'] else 'close'), ((r.stderr or r.stdout).strip()[-140:] if r else 'did not run'))
         if what == 'rail' and a.get('name') in RAILS and isinstance(a.get('on'), bool):
             r = run([AIOV2_CTL, a['name'], 'on' if a['on'] else 'off'], 15)
             if r is not None and r.returncode == 0:
@@ -4841,6 +4902,8 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             return net_act(what, a)
         if what.startswith('sniff') or what in ('kismet', 'kismet_page', 'wireshark'):
             return sniff_act(what, a)
+        if what in ('vault_open', 'vault_close'):
+            return vault_act(what, a)
         if what.startswith('wa_'):
             return wifi_audit_act(what, a)
         if what == 'op25_page':                  # in the radio window's own browser profile
@@ -4912,6 +4975,41 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             return 'monitor mode did not come on: ' + last_line(r, 'digi-monitor did not run')
         return None
 
+    def vault_is_open():
+        return os.path.ismount(VAULT_DIR) and os.access(VAULT_DIR, os.W_OK)    # as netscan.vault_state
+
+    def vault_open(pw):
+        """Open the job vault with the passphrase typed on the kit's own screen: to the vault tool on its stdin, one
+        try. Never logged, stored or sent back."""
+        if vault_is_open():
+            return True, 'the job vault is open'
+        if not isinstance(pw, str) or not pw or len(pw) > 512:
+            return False, 'type the job vault passphrase'
+        if not os.path.exists(VAULT_TOOL):
+            return False, 'the job vault tool is not on this kit'
+        try:
+            r = subprocess.run(['sudo', '-n', VAULT_TOOL, 'open', '--stdin'], input=pw.encode('utf-8'),
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        except (OSError, subprocess.SubprocessError):
+            return False, 'the job vault did not open (its tool did not answer)'
+        lines = r.stdout.decode('utf-8', 'replace').strip().splitlines()
+        if r.returncode == 0 and vault_is_open():
+            return True, 'job vault open'
+        return False, (lines[-1] if lines else 'the job vault did not open')[:120]
+
+    def vault_act(what, a):
+        if what == 'vault_open':
+            return vault_open(a.get('pass'))
+        if not vault_is_open():
+            return True, 'the job vault is closed'
+        try:
+            r = subprocess.run(['sudo', '-n', VAULT_TOOL, 'close'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return False, 'the job vault did not close (its tool did not answer)'
+        lines = r.stdout.decode('utf-8', 'replace').strip().splitlines()
+        return (r.returncode == 0 and not vault_is_open()), (lines[-1] if lines else 'job vault closed')[:120]
+
     def wifi_audit_act(what, a):
         if wifiaudit is None or not os.path.exists(WA_TOOL):
             return False, 'the Wi-Fi audit tools are not installed'
@@ -4926,6 +5024,25 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                 return '; '.join(m for m in msgs if m) or 'stopped'
             background(stop, 'Wi-Fi audit')
             return True, 'stopping the audit action' + (' and giving the Wi-Fi back' if a.get('back') else '')
+        if what == 'wa_save':
+            # Save capture: the newest handshake capture kept in memory goes into the job vault (its sniff folder),
+            # the only place one is ever saved, so it survives a restart (10 Dec 2026: a restart lost one). With the
+            # vault closed the page asks for its passphrase and sends it along: the vault opens, then the save.
+            vault = os.path.join(VAULT_DIR, 'sniff')       # wifiaudit.VAULT_SNIFF, the runner's only save place
+            if wifiaudit.status() > 0:
+                return False, 'stop the run first: its capture is still being written'
+            if not vault_is_open():
+                if not a.get('pass'):
+                    return False, 'the job vault is closed: open it first (a capture is only ever saved there)'
+                ok, msg = vault_open(a.get('pass'))
+                if not ok:
+                    return False, msg
+            try:
+                os.makedirs(vault, mode=0o700, exist_ok=True)     # a vault that never held a capture has no sniff folder
+            except OSError as exc:
+                return False, 'could not make the vault\'s sniff folder: %s' % (exc.strerror or exc)
+            r = run(['sudo', '-n', WA_TOOL, 'save', '--to', vault], 25)
+            return (r is not None and r.returncode == 0), last_line(r, 'digi-wifi-audit did not run')
         if what == 'wa_run':
             # Stock Kali transmit tools, ungated for hand-use: the operator picked the target off the Wi-Fi scan.
             # No signed scope on the kit; the root runner still keeps the time cap and the on-kit log.
@@ -5191,6 +5308,7 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
         try:
             st['sniff'] = sniff.brief()
             st['wa'] = wa.brief()
+            st['ai_drive'] = ai_drive()
             if net is not None:                          # the links a packet capture can use, and where saving goes
                 st['sniff']['links'] = [{k: l[k] for k in ('iface', 'kind', 'label', 'name', 'scope', 'addr')} for l in net.links()]
                 st['sniff']['vault'] = netscan.vault_state()

@@ -36,6 +36,10 @@ MON = os.environ.get('DIGI_WA_MON') or 'wlan0mon'                      # the mon
 ACTIONS = ('deauth', 'handshake', 'wifite', 'mdk4_deauth', 'mdk4_beacon')
 HARD_MAX_SECS = 900                                   # a run never lasts longer than this (an auto-stop; Stop ends it early)
 BSSID_RE = re.compile(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$')
+MAC_RE = re.compile(r'([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}')
+RUNLOGS = os.environ.get('DIGI_WA_RUNLOGS') or '/var/log/digitalis/wifi-audit-runs'   # each run's tool output, root only
+RUNLOGS_KEEP = 30
+VAULT_SNIFF = os.environ.get('DIGI_WA_VAULT') or OUTDIRS[0]   # the job vault's sniff folder: the only place a capture is saved
 
 
 def norm_bssid(b):
@@ -199,8 +203,29 @@ def _progress(action, blob):
     return 'running...'
 
 
+def _why(blob):
+    """The tool's own last error line, for a failed run: MAC addresses masked, anything quoted dropped (a network
+    name may be quoted), short. Empty if the output has no such line."""
+    words = ('error', 'fail', 'no such', 'unable', 'invalid', 'denied', 'is down', 'not found', 'cannot', "couldn't",
+             'could not', 'fixed channel', 'no beacon', 'not supported')
+    for ln in reversed([x.strip() for x in blob.replace('\r', '\n').splitlines() if x.strip()]):
+        if any(w in ln.lower() for w in words):
+            ln = re.sub(r'"[^"]*"|\'[^\']*\'', '"..."', MAC_RE.sub('<mac>', ln))
+            return ln[:90]
+    return ''
+
+
 def summarize(action, rc, secs, blob):
-    """A short, safe result for a finished run (no BSSID/ESSID)."""
+    """A short, safe result for a finished run (no BSSID/ESSID). A failure ends with the tool's own reason."""
+    out = _summarize(action, rc, secs, blob)
+    if rc not in (0, 124, 127) and 'error' in out:
+        why = _why(blob)
+        if why:
+            out += ': ' + why
+    return out
+
+
+def _summarize(action, rc, secs, blob):
     low = blob.lower()
     if rc == 127:
         return 'the tool is not installed on this kit'
@@ -258,6 +283,68 @@ def _descendants(pid):
     return out
 
 
+def keep_run_log(action, how):
+    """Keep this run's tool output past a restart (the run folder is in memory): root only, the newest few."""
+    try:
+        os.makedirs(RUNLOGS, mode=0o700, exist_ok=True)
+        now = time.time()
+        name = '%s.%03d-%s-%s.log' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(now)), int(now * 1000) % 1000,
+                                      re.sub(r'[^a-z0-9_]', '', str(action))[:16] or 'run',
+                                      re.sub(r'[^a-z0-9=-]', '', str(how))[:16])
+        fd = os.open(os.path.join(RUNLOGS, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write(_log_blob()[-200000:])
+        logs = sorted(n for n in os.listdir(RUNLOGS) if n.endswith('.log'))
+        for n in logs[:-RUNLOGS_KEEP]:
+            os.unlink(os.path.join(RUNLOGS, n))
+        return name
+    except OSError:
+        return None
+
+
+def save_capture(dest):
+    """Copy the newest handshake capture kept in memory into the job vault, so it survives a restart. The destination
+    must be the vault's sniff folder, reached with no link on the way, and only while the vault is open."""
+    import stat
+    if dest != VAULT_SNIFF:
+        return False, 'captures are only saved to the job vault'
+    try:
+        d = os.lstat(dest)
+    except OSError:
+        return False, 'the job vault is closed: open it first'
+    if not stat.S_ISDIR(d.st_mode) or os.path.realpath(dest) != dest or d.st_uid == 0:
+        return False, 'the job vault folder is not as expected; nothing saved'
+    caps = []
+    try:
+        names = os.listdir(RUN)
+    except OSError:
+        names = []
+    for n in names:
+        if n.startswith('handshake') and n.endswith('.cap'):
+            try:
+                s = os.lstat(os.path.join(RUN, n))
+            except OSError:
+                continue
+            if stat.S_ISREG(s.st_mode) and s.st_size > 24:
+                caps.append((s.st_mtime, os.path.join(RUN, n)))
+    if not caps:
+        return False, 'no handshake capture in memory (one made while the vault was open is already in it)'
+    when, src = max(caps)
+    name = 'handshake-%s.cap' % time.strftime('%Y%m%d-%H%M%S', time.localtime(when))
+    dst = os.path.join(dest, name)
+    try:
+        fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        return True, 'already saved as %s' % name
+    except OSError as exc:
+        return False, 'could not save: %s' % (exc.strerror or exc)
+    with os.fdopen(fd, 'wb') as out, open(src, 'rb') as inp:
+        out.write(inp.read())
+        os.fchown(out.fileno(), d.st_uid, d.st_gid)   # the file just made, not a name the vault's user could swap for a link
+    log('handshake', None, None, None, 'saved to the job vault as %s' % name)
+    return True, 'saved %s to the job vault' % name
+
+
 def stop():
     """Stop any run at once: kill the daemon and every process under it. Returns what it stopped."""
     import signal
@@ -280,7 +367,11 @@ def stop():
                 break
     if s.get('state') == 'running':
         log(s.get('action'), s.get('bssid'), s.get('essid'), note='stopped')
-        _write_state(dict(s, state='stopped'))
+        keep_run_log(s.get('action'), 'stopped')
+        blob = _log_blob().lower()
+        got = s.get('action') in ('handshake', 'wifite') and ('wpa handshake' in blob or 'captured' in blob)
+        _write_state(dict(s, state='stopped', ended=time.time(),
+                          result='stopped - WPA handshake captured' if got else 'stopped'))
     return 'stopped %s' % s.get('action') if killed else 'nothing was running'
 
 
@@ -319,6 +410,7 @@ def run_action(action, bssid=None, essid=None, client=None, channel=None, secs=6
         log(action, bssid, essid, secs, 'start')
         import subprocess
         rc = subprocess.call(argv, stdout=open(os.path.join(RUN, 'last.log'), 'w'), stderr=subprocess.STDOUT)
+        keep_run_log(action, 'rc%s' % rc)
         s = read_state()
         if s.get('state') == 'running':                   # only our own run writes the ending (stop may have won)
             result = summarize(action, rc, secs, _log_blob())
@@ -345,7 +437,13 @@ def main(argv):
     sub.add_parser('status')
     sub.add_parser('stop')
     sub.add_parser('state')
+    sv = sub.add_parser('save')
+    sv.add_argument('--to', required=True)
     a = p.parse_args(argv)
+    if a.cmd == 'save':
+        ok, msg = save_capture(a.to)
+        print(msg)
+        return 0 if ok else 3
     if a.cmd == 'run':
         ok, msg = run_action(a.action, bssid=a.bssid, essid=a.essid, client=a.client, channel=a.channel,
                              secs=a.secs, outdir=a.outdir)

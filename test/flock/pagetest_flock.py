@@ -170,8 +170,8 @@ with sync_playwright() as p:
     pg.keyboard.press('Enter')
     check('...and Enter opens its menu', wait(pg, "()=>$('#menu').classList.contains('on')", 3))
     pg.keyboard.press('Escape')
-    # the Cyber theme (default) and the Terminal theme: the Flock colours exist in both
-    for th in ('cyber', 'terminal'):
+    # the three themes (Orbiter, the default since 12 Dec 2026, Cyber and Terminal): the Flock colours exist in each
+    for th in ('orbiter', 'cyber', 'terminal'):
         pg.evaluate("t=>setTheme(t)", th) if pg.evaluate("()=>typeof setTheme==='function'") else None
         col = pg.evaluate("()=>getComputedStyle(document.documentElement).getPropertyValue('--red').trim()")
         check('theme %s: --red set' % th, bool(col), col)

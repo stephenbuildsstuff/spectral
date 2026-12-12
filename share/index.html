@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<html lang="en">
+<html lang="en" data-theme="orbiter">
 <head>
 <meta charset="utf-8">
 <title>Spectral</title>
@@ -8,7 +8,7 @@
 <meta name="digi-token" content="__DIGI_TOKEN__">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/leaflet/leaflet.css">
-<script>try{var _t=localStorage.getItem('spectral-theme');if(_t&&_t!=='cyber')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
+<script>try{var _d=document.documentElement,_t=localStorage.getItem('spectral-theme');if(localStorage.getItem('spectral-theme-std')!=='orbiter'){_t='orbiter';localStorage.setItem('spectral-theme',_t);localStorage.setItem('spectral-theme-std','orbiter');}if(_t==='cyber')_d.removeAttribute('data-theme');else _d.setAttribute('data-theme',_t||'orbiter');}catch(e){}</script>
 <style>:root {
   --bg:#0b0b14; --panel:#11111d; --panel2:#1a1a30; --line:#3c3c64; --text:#e6e6ff; --muted:#7a7aa0; --green:#05d9e8; --green2:#1e9dab; --amber:#ff3da6; --red:#ff3b3b; --cyan:#5ae6f2; --blue:#a526ff; --pink:#ff2a6d; --purple:#a526ff; --ink:#05050c; --panel3:#0a0a16; --foot:#0a0a14; --hdr1:#17172e; --hdr2:#0c0c18; --tile1:#18183a; --tile2:#0e0e1e; --edge2:#34345a; --ongreen:#14616e; --selbg:#1c1c42; --focusbg:#1c1c3e; --rowbg:#16162a; --menubg:#13131f; --line2:#26263e; --mttx:#6fff9e; --warnedge:#5a2048; --onwarn:#2a0a1c; --selwarn:#2a1424; --badedge:#5a1d2e; --badbg:#241020; --lockbg:#3a1726; --recbg:#c8243c; --redlt:#ff8a9c; --onaccent:#04141a; --mcbg:#0a2a3e; --mctx:#7decff; --mcedge:#1e6e7a; --mtbg:#0e2a1a; --mtedge:#1e7a4a; --bubin:#191936; --bubout:#201a3e; --bubedge:#2a2a5a; --bar:#1c1c3e; --toastbg:#16162e;
   --focusglow:255,61,166; --accentrgb:5,217,232; --scrimrgb:11,11,20; }
@@ -29,6 +29,56 @@ header { position:absolute; top:0; left:0; right:0; height:34px; display:flex; a
 header::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px;
   background:linear-gradient(90deg,var(--pink),var(--purple),var(--cyan)); }
 html[data-theme="terminal"] header::after { display:none; }
+
+/* Orbiter (the default since job dh16; stephenbuildsstuff: "orbiter should be the standard"): the look of Orbiter, Deckhand and
+   Starfix - a retro-futurist VFD panel. Starfield and synthwave floor behind everything, amber HUD corners on the
+   panels, VFD cyan with a glow for what is live, amber spaced labels, magenta for attention. Colours from Orbiter's
+   look.py (bg #02040a/#090e1c, glass #060d16, edge #1a3a46, vfd #68ffe0, amber #ffb642, magenta #ff4ab0). */
+html[data-theme="orbiter"] {
+  --bg:#03060d; --panel:#060d16; --panel2:#0a1620; --line:#1a3a46; --text:#daeef0; --muted:#688c9a; --green:#68ffe0; --green2:#34b09e; --amber:#ffb642; --red:#ff5c5c; --cyan:#7ad8ff; --blue:#8f9dff; --pink:#ff4ab0; --purple:#9a5cff; --ink:#010309; --panel3:#040a12; --foot:#02050b; --hdr1:#070d19; --hdr2:#03070e; --tile1:#0a1621; --tile2:#050b13; --edge2:#2a5664; --ongreen:#2a8f80; --selbg:#0d2230; --focusbg:#0b1c28; --rowbg:#071119; --menubg:#08121c; --line2:#10242c; --mttx:#68ffe0; --warnedge:#6e4c14; --onwarn:#261904; --selwarn:#1f1606; --badedge:#6e2a2a; --badbg:#220c0e; --lockbg:#3a1416; --recbg:#d33a3a; --redlt:#ff8f8f; --onaccent:#021a14; --mcbg:#08202c; --mctx:#8ff3ff; --mcedge:#1e5c6a; --mtbg:#0a2418; --mtedge:#1f6c48; --bubin:#0a1620; --bubout:#0e1f2c; --bubedge:#1e3e4c; --bar:#0e2633; --toastbg:#08131d;
+  --focusglow:255,182,66; --accentrgb:104,255,224; --scrimrgb:2,4,10; --accent:#68ffe0; --hud:#ffb642; }
+html[data-theme="orbiter"] header, html[data-theme="orbiter"] footer, html[data-theme="orbiter"] h2, html[data-theme="orbiter"] .blk h4, html[data-theme="orbiter"] .mlab, html[data-theme="orbiter"] .memhead, html[data-theme="orbiter"] .tile .t, html[data-theme="orbiter"] .tile .live, html[data-theme="orbiter"] button.f { font-family:"DejaVu Sans Mono", monospace; }
+html[data-theme="orbiter"] .tile .s { font-family:"DejaVu Sans", system-ui, sans-serif; }
+html[data-theme="orbiter"] body {
+  background:
+    repeating-linear-gradient(to bottom, rgba(0,0,0,.26) 0 .67px, transparent .67px 2px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 854 480' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23b0badc' opacity='0.20'%3E%3Ccircle cx='666' cy='24' r='.7'/%3E%3Ccircle cx='840' cy='274' r='.7'/%3E%3Ccircle cx='374' cy='298' r='.7'/%3E%3Ccircle cx='519' cy='109' r='.7'/%3E%3Ccircle cx='71' cy='123' r='.7'/%3E%3Ccircle cx='564' cy='217' r='.7'/%3E%3Ccircle cx='846' cy='289' r='.7'/%3E%3Ccircle cx='99' cy='280' r='.7'/%3E%3Ccircle cx='623' cy='37' r='.7'/%3E%3Ccircle cx='500' cy='215' r='.7'/%3E%3Ccircle cx='816' cy='233' r='.7'/%3E%3Ccircle cx='713' cy='340' r='.7'/%3E%3Ccircle cx='684' cy='177' r='.7'/%3E%3Ccircle cx='236' cy='77' r='.7'/%3E%3Ccircle cx='674' cy='119' r='.7'/%3E%3Ccircle cx='632' cy='335' r='.7'/%3E%3Ccircle cx='649' cy='205' r='.7'/%3E%3Ccircle cx='451' cy='83' r='.7'/%3E%3Ccircle cx='348' cy='307' r='.7'/%3E%3Ccircle cx='154' cy='274' r='.7'/%3E%3Ccircle cx='372' cy='314' r='.7'/%3E%3Ccircle cx='706' cy='278' r='.7'/%3E%3Ccircle cx='658' cy='442' r='.7'/%3E%3Ccircle cx='364' cy='374' r='.7'/%3E%3Ccircle cx='818' cy='329' r='.7'/%3E%3Ccircle cx='474' cy='205' r='.7'/%3E%3Ccircle cx='134' cy='10' r='.7'/%3E%3Ccircle cx='818' cy='371' r='.7'/%3E%3Ccircle cx='536' cy='261' r='.7'/%3E%3Ccircle cx='633' cy='371' r='.7'/%3E%3Ccircle cx='568' cy='247' r='.7'/%3E%3Ccircle cx='195' cy='141' r='.7'/%3E%3Ccircle cx='463' cy='287' r='.7'/%3E%3Ccircle cx='778' cy='457' r='.7'/%3E%3Ccircle cx='140' cy='213' r='.7'/%3E%3Ccircle cx='685' cy='155' r='.7'/%3E%3Ccircle cx='478' cy='112' r='.7'/%3E%3C/g%3E%3Cg fill='%23b0badc' opacity='0.30'%3E%3Ccircle cx='406' cy='25' r='.7'/%3E%3Ccircle cx='47' cy='285' r='.7'/%3E%3Ccircle cx='296' cy='214' r='.7'/%3E%3Ccircle cx='315' cy='286' r='.7'/%3E%3Ccircle cx='370' cy='153' r='.7'/%3E%3Ccircle cx='813' cy='92' r='.7'/%3E%3Ccircle cx='524' cy='214' r='.7'/%3E%3Ccircle cx='775' cy='175' r='.7'/%3E%3Ccircle cx='472' cy='181' r='.7'/%3E%3Ccircle cx='132' cy='378' r='.7'/%3E%3Ccircle cx='180' cy='77' r='.7'/%3E%3Ccircle cx='579' cy='163' r='.7'/%3E%3Ccircle cx='195' cy='34' r='.7'/%3E%3Ccircle cx='72' cy='447' r='.7'/%3E%3Ccircle cx='628' cy='192' r='.7'/%3E%3Ccircle cx='319' cy='43' r='.7'/%3E%3Ccircle cx='848' cy='354' r='.7'/%3E%3Ccircle cx='528' cy='11' r='.7'/%3E%3Ccircle cx='540' cy='185' r='.7'/%3E%3Ccircle cx='530' cy='187' r='.7'/%3E%3Ccircle cx='364' cy='395' r='.7'/%3E%3Ccircle cx='337' cy='325' r='.7'/%3E%3Ccircle cx='627' cy='415' r='.7'/%3E%3Ccircle cx='757' cy='411' r='.7'/%3E%3Ccircle cx='483' cy='132' r='.7'/%3E%3Ccircle cx='373' cy='41' r='.7'/%3E%3Ccircle cx='201' cy='172' r='.7'/%3E%3Ccircle cx='801' cy='364' r='.7'/%3E%3Ccircle cx='489' cy='455' r='.7'/%3E%3Ccircle cx='742' cy='81' r='.7'/%3E%3Ccircle cx='130' cy='14' r='.7'/%3E%3Ccircle cx='825' cy='335' r='.7'/%3E%3Ccircle cx='539' cy='383' r='.7'/%3E%3Ccircle cx='444' cy='446' r='.7'/%3E%3Ccircle cx='845' cy='447' r='.7'/%3E%3Ccircle cx='28' cy='128' r='.7'/%3E%3Ccircle cx='299' cy='256' r='.7'/%3E%3Ccircle cx='133' cy='272' r='.7'/%3E%3Ccircle cx='450' cy='397' r='.7'/%3E%3Ccircle cx='623' cy='2' r='.7'/%3E%3Ccircle cx='573' cy='29' r='.7'/%3E%3Ccircle cx='74' cy='343' r='.7'/%3E%3Ccircle cx='438' cy='37' r='.7'/%3E%3Ccircle cx='146' cy='129' r='.7'/%3E%3Ccircle cx='166' cy='341' r='.7'/%3E%3C/g%3E%3Cg fill='%23b0badc' opacity='0.45'%3E%3Ccircle cx='654' cy='96' r='.7'/%3E%3Ccircle cx='437' cy='397' r='.7'/%3E%3Ccircle cx='83' cy='294' r='.7'/%3E%3Ccircle cx='537' cy='253' r='.7'/%3E%3Ccircle cx='746' cy='229' r='.7'/%3E%3Ccircle cx='586' cy='404' r='.7'/%3E%3Ccircle cx='348' cy='355' r='.7'/%3E%3Ccircle cx='62' cy='374' r='.7'/%3E%3Ccircle cx='60' cy='111' r='.7'/%3E%3Ccircle cx='411' cy='281' r='.7'/%3E%3Ccircle cx='186' cy='134' r='.7'/%3E%3Ccircle cx='649' cy='129' r='.7'/%3E%3Ccircle cx='104' cy='383' r='.7'/%3E%3Ccircle cx='776' cy='270' r='.7'/%3E%3Ccircle cx='712' cy='432' r='.7'/%3E%3Ccircle cx='28' cy='404' r='.7'/%3E%3Ccircle cx='709' cy='309' r='.7'/%3E%3Ccircle cx='457' cy='413' r='.7'/%3E%3Ccircle cx='1' cy='245' r='.7'/%3E%3Ccircle cx='444' cy='404' r='.7'/%3E%3Ccircle cx='485' cy='336' r='.7'/%3E%3Ccircle cx='782' cy='300' r='.7'/%3E%3Ccircle cx='134' cy='31' r='.7'/%3E%3Ccircle cx='569' cy='31' r='.7'/%3E%3Ccircle cx='204' cy='354' r='.7'/%3E%3Ccircle cx='401' cy='226' r='.7'/%3E%3Ccircle cx='795' cy='79' r='.7'/%3E%3Ccircle cx='527' cy='206' r='.7'/%3E%3Ccircle cx='431' cy='100' r='.7'/%3E%3Ccircle cx='326' cy='47' r='.7'/%3E%3C/g%3E%3Cg fill='%23b0badc' opacity='0.65'%3E%3Ccircle cx='331' cy='77' r='.7'/%3E%3Ccircle cx='88' cy='222' r='.7'/%3E%3Ccircle cx='476' cy='299' r='.7'/%3E%3Ccircle cx='95' cy='138' r='.7'/%3E%3Ccircle cx='662' cy='295' r='.7'/%3E%3Ccircle cx='291' cy='366' r='.7'/%3E%3Ccircle cx='625' cy='59' r='.7'/%3E%3Ccircle cx='407' cy='200' r='.7'/%3E%3Ccircle cx='82' cy='85' r='.7'/%3E%3Ccircle cx='140' cy='419' r='.7'/%3E%3Ccircle cx='563' cy='142' r='.7'/%3E%3Ccircle cx='367' cy='349' r='.7'/%3E%3Ccircle cx='4' cy='74' r='.7'/%3E%3Ccircle cx='401' cy='203' r='.7'/%3E%3Ccircle cx='403' cy='53' r='.7'/%3E%3Ccircle cx='616' cy='186' r='.7'/%3E%3Ccircle cx='125' cy='59' r='.7'/%3E%3Ccircle cx='477' cy='245' r='.7'/%3E%3Ccircle cx='758' cy='135' r='.7'/%3E%3Ccircle cx='825' cy='122' r='.7'/%3E%3Ccircle cx='204' cy='265' r='.7'/%3E%3Ccircle cx='104' cy='116' r='.7'/%3E%3Ccircle cx='676' cy='61' r='.7'/%3E%3Ccircle cx='88' cy='410' r='.7'/%3E%3Ccircle cx='604' cy='463' r='.7'/%3E%3Ccircle cx='265' cy='278' r='.7'/%3E%3Ccircle cx='176' cy='72' r='.7'/%3E%3Ccircle cx='207' cy='430' r='.7'/%3E%3Ccircle cx='407' cy='453' r='.7'/%3E%3Ccircle cx='165' cy='361' r='.7'/%3E%3C/g%3E%3Cg fill='%23b0badc' opacity='0.85'%3E%3Ccircle cx='228' cy='322' r='1.1'/%3E%3Ccircle cx='63' cy='295' r='1.1'/%3E%3Ccircle cx='553' cy='60' r='1.1'/%3E%3Ccircle cx='105' cy='297' r='1.1'/%3E%3Ccircle cx='577' cy='30' r='1.1'/%3E%3Ccircle cx='210' cy='254' r='1.1'/%3E%3Ccircle cx='684' cy='39' r='1.1'/%3E%3Ccircle cx='608' cy='254' r='1.1'/%3E%3Ccircle cx='496' cy='425' r='1.1'/%3E%3Ccircle cx='547' cy='189' r='1.1'/%3E%3Ccircle cx='707' cy='439' r='1.1'/%3E%3Ccircle cx='467' cy='460' r='1.1'/%3E%3Ccircle cx='104' cy='0' r='1.1'/%3E%3Ccircle cx='545' cy='277' r='1.1'/%3E%3Ccircle cx='494' cy='319' r='1.1'/%3E%3Ccircle cx='626' cy='423' r='1.1'/%3E%3Ccircle cx='159' cy='280' r='1.1'/%3E%3Ccircle cx='469' cy='339' r='1.1'/%3E%3Ccircle cx='834' cy='462' r='1.1'/%3E%3Ccircle cx='430' cy='423' r='1.1'/%3E%3Ccircle cx='698' cy='265' r='1.1'/%3E%3Ccircle cx='790' cy='50' r='1.1'/%3E%3Ccircle cx='453' cy='166' r='1.1'/%3E%3Ccircle cx='517' cy='310' r='1.1'/%3E%3Ccircle cx='463' cy='260' r='1.1'/%3E%3Ccircle cx='826' cy='244' r='1.1'/%3E%3Ccircle cx='253' cy='357' r='1.1'/%3E%3Ccircle cx='265' cy='472' r='1.1'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 854 160' preserveAspectRatio='none'%3E%3Cg stroke='%23542480' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'%3E%3Cline x1='112.4' y1='0' x2='-237.2' y2='160'/%3E%3Cline x1='134.8' y1='0' x2='-189.8' y2='160'/%3E%3Cline x1='157.3' y1='0' x2='-142.3' y2='160'/%3E%3Cline x1='179.8' y1='0' x2='-94.9' y2='160'/%3E%3Cline x1='202.3' y1='0' x2='-47.4' y2='160'/%3E%3Cline x1='224.7' y1='0' x2='0.0' y2='160'/%3E%3Cline x1='247.2' y1='0' x2='47.4' y2='160'/%3E%3Cline x1='269.7' y1='0' x2='94.9' y2='160'/%3E%3Cline x1='292.2' y1='0' x2='142.3' y2='160'/%3E%3Cline x1='314.6' y1='0' x2='189.8' y2='160'/%3E%3Cline x1='337.1' y1='0' x2='237.2' y2='160'/%3E%3Cline x1='359.6' y1='0' x2='284.7' y2='160'/%3E%3Cline x1='382.1' y1='0' x2='332.1' y2='160'/%3E%3Cline x1='404.5' y1='0' x2='379.6' y2='160'/%3E%3Cline x1='427.0' y1='0' x2='427.0' y2='160'/%3E%3Cline x1='449.5' y1='0' x2='474.4' y2='160'/%3E%3Cline x1='471.9' y1='0' x2='521.9' y2='160'/%3E%3Cline x1='494.4' y1='0' x2='569.3' y2='160'/%3E%3Cline x1='516.9' y1='0' x2='616.8' y2='160'/%3E%3Cline x1='539.4' y1='0' x2='664.2' y2='160'/%3E%3Cline x1='561.8' y1='0' x2='711.7' y2='160'/%3E%3Cline x1='584.3' y1='0' x2='759.1' y2='160'/%3E%3Cline x1='606.8' y1='0' x2='806.6' y2='160'/%3E%3Cline x1='629.3' y1='0' x2='854.0' y2='160'/%3E%3Cline x1='651.7' y1='0' x2='901.4' y2='160'/%3E%3Cline x1='674.2' y1='0' x2='948.9' y2='160'/%3E%3Cline x1='696.7' y1='0' x2='996.3' y2='160'/%3E%3Cline x1='719.2' y1='0' x2='1043.8' y2='160'/%3E%3Cline x1='741.6' y1='0' x2='1091.2' y2='160'/%3E%3Cline x1='0' y1='0.0' x2='854' y2='0.0' opacity='0.35'/%3E%3Cline x1='0' y1='1.3' x2='854' y2='1.3' opacity='0.42'/%3E%3Cline x1='0' y1='5.8' x2='854' y2='5.8' opacity='0.49'/%3E%3Cline x1='0' y1='14.3' x2='854' y2='14.3' opacity='0.57'/%3E%3Cline x1='0' y1='26.9' x2='854' y2='26.9' opacity='0.64'/%3E%3Cline x1='0' y1='43.9' x2='854' y2='43.9' opacity='0.71'/%3E%3Cline x1='0' y1='65.6' x2='854' y2='65.6' opacity='0.78'/%3E%3Cline x1='0' y1='92.0' x2='854' y2='92.0' opacity='0.86'/%3E%3Cline x1='0' y1='123.5' x2='854' y2='123.5' opacity='0.93'/%3E%3C/g%3E%3C/svg%3E") center bottom / 100% 34% no-repeat,
+    linear-gradient(#02040a, #090e1c); }
+html[data-theme="orbiter"] header { background:linear-gradient(rgba(7,13,25,.9), rgba(3,7,14,.9)); }
+html[data-theme="orbiter"] header::after { display:none; }
+html[data-theme="orbiter"] .brand { color:var(--amber); text-transform:uppercase; font-size:13px; letter-spacing:.12em;
+  text-shadow:0 0 6px rgba(255,182,66,.55), 0 0 16px rgba(255,182,66,.22); }
+/* no wider than Cyber's: the status line keeps the room job 339 gave it */
+html[data-theme="orbiter"] .brand span { text-shadow:none; text-transform:none; letter-spacing:0; }
+html[data-theme="orbiter"] #c-clock { color:var(--green); border-color:transparent; font-weight:700; text-shadow:0 0 6px rgba(104,255,224,.75); }
+html[data-theme="orbiter"] footer { background:rgba(2,5,11,.92); }
+html[data-theme="orbiter"] footer b { display:inline-block; min-width:16px; padding:0 4px; margin-right:2px; border:1.5px solid var(--amber);
+  border-radius:9px; line-height:12px; text-align:center; font:700 10px "DejaVu Sans Mono", monospace; }
+html[data-theme="orbiter"] h2, html[data-theme="orbiter"] .blk h4, html[data-theme="orbiter"] #r-detail h4,
+html[data-theme="orbiter"] .mlab, html[data-theme="orbiter"] .memhead { color:var(--amber); letter-spacing:.16em; }
+html[data-theme="orbiter"] .tile { border-radius:6px; }
+html[data-theme="orbiter"] .tile .t { text-shadow:0 0 10px rgba(104,255,224,.38); }
+html[data-theme="orbiter"] .panel, html[data-theme="orbiter"] .dial, html[data-theme="orbiter"] .call, html[data-theme="orbiter"] .hammem {
+  border-radius:5px;
+  background:
+    linear-gradient(var(--hud),var(--hud)) left top / 14px 2px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) left top / 2px 14px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) right top / 14px 2px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) right top / 2px 14px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) left bottom / 14px 2px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) left bottom / 2px 14px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) right bottom / 14px 2px no-repeat,
+    linear-gradient(var(--hud),var(--hud)) right bottom / 2px 14px no-repeat,
+    var(--panel);
+  background-origin:border-box; }
+html[data-theme="orbiter"] .f:focus { box-shadow:0 0 0 2px var(--amber), 0 0 16px rgba(var(--focusglow),.5) !important; }
+html[data-theme="orbiter"] button.f { border-radius:5px; }
+html[data-theme="orbiter"] .freq, html[data-theme="orbiter"] .hamfreq { text-shadow:0 0 14px rgba(104,255,224,.55), 0 0 3px rgba(104,255,224,.6); }
+html[data-theme="orbiter"] #toast { border-color:var(--amber); }
+html[data-theme="orbiter"] #menu .box, html[data-theme="orbiter"] #modal .box { border-radius:6px;
+  box-shadow:0 0 0 1px rgba(255,182,66,.25), 0 0 28px rgba(255,182,66,.22); }
+html[data-theme="orbiter"] #menu .q, html[data-theme="orbiter"] #modal .q { color:var(--amber); font-family:"DejaVu Sans Mono", monospace; font-size:15px; }
 .brand { font-weight:700; letter-spacing:.12em; color:var(--green); white-space:nowrap; font-size:14px; }
 #now { flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--amber); font-size:13px; }
 .chips { display:flex; gap:6px; flex:none; }
@@ -1094,6 +1144,8 @@ canvas#radar { height:min(370px, calc(100vh - 74px)); width:auto; aspect-ratio:1
         <div class="row f noadj wa" tabindex="0" id="wr-wa-mdk4d"><span class="k">mdk4 deauth</span><span class="v" id="wv-wa-mdk4d"></span></div>
         <div class="row f noadj wa" tabindex="0" id="wr-wa-mdk4b"><span class="k">Beacon flood</span><span class="v" id="wv-wa-mdk4b"></span></div>
         <div class="row f noadj wa" tabindex="0" id="wr-wa-stop"><span class="k">Stop audit</span><span class="v" id="wv-wa-stop"></span></div>
+        <div class="row f noadj wa" tabindex="0" id="wr-wa-save"><span class="k">Save capture</span><span class="v" id="wv-wa-save"></span></div>
+        <div class="row f noadj wa" tabindex="0" id="wr-wa-vault"><span class="k">Job vault</span><span class="v" id="wv-wa-vault"></span></div>
       </div>
       <div class="netmain">
         <div class="panel" id="wf-top"><div class="l1" id="wt-1">…</div><div class="l2" id="wt-2"></div></div>
@@ -1153,13 +1205,17 @@ canvas#radar { height:min(370px, calc(100vh - 74px)); width:auto; aspect-ratio:1
         <h2 style="margin-top:8px">Look</h2>
         <div class="row f noadj" tabindex="0" id="kr-theme"><span class="k">Theme</span><span class="v" id="kv-theme"></span></div>
         <div class="row f noadj" tabindex="0" id="kr-wfpal"><span class="k">Waterfall colours</span><span class="v" id="kv-wfpal"></span></div>
-        <div class="small">A switches the colour theme between Cyber (the default) and Terminal, and picks the waterfall's colour ramp.</div>
+        <div class="small">A steps the colour theme: Orbiter (the default), Cyber and Terminal; it also picks the waterfall's colour ramp.</div>
         <h2 style="margin-top:8px">Web Access</h2>
         <div class="row f noadj" tabindex="0" id="kr-phone"><span class="k">Access</span><span class="v" id="kv-phone"></span></div>
         <div class="small" id="kv-phone-urls">A opens Web Access for a set time (15 min, 1 h, 4 h, 8 h), then it closes by itself. Off until you open it here.</div>
         <div class="row f noadj" tabindex="0" id="kr-adapter1"><span class="k">Adapter 1</span><span class="v" id="kv-adapter1"></span></div>
         <div class="row f noadj" tabindex="0" id="kr-adapter2"><span class="k">Adapter 2</span><span class="v" id="kv-adapter2"></span></div>
         <div class="small" id="kv-adapters-note">A picks which two adapters answer Web Access, each over HTTPS. Each shows its address while it is connected.</div>
+        <div class="row f noadj" tabindex="0" id="kr-tailscale"><span class="k">Tailscale</span><span class="v" id="kv-tailscale">—</span></div>
+        <div class="small" id="kv-tailscale-note">A turns the Tailscale VPN on or off. On first use it shows a sign-in link to approve this kit on your tailnet.</div>
+        <div class="row f noadj" tabindex="0" id="kr-artexwin"><span class="k">ARTEX window</span><span class="v" id="kv-artexwin">—</span></div>
+        <div class="small" id="kv-artexwin-note">A opens ARTEX's window for 8 h (or closes it). While open, ARTEX can run scope-gated jobs on the kit. Every open is logged.</div>
         <h2 style="margin-top:8px">Tools</h2>
         <div class="row f noadj" tabindex="0" id="kr-tiles"><span class="k">Home tiles</span><span class="v" id="kv-tiles"></span></div>
         <div class="row f noadj" tabindex="0" id="kr-start"><span class="k">Opens on</span><span class="v" id="kv-start"></span></div>
@@ -1459,9 +1515,11 @@ function activate(el) {
   if (view === 'listen' && rxActivate(el)) return;
   if (view === 'mesh' && meshActivate(el)) return;
   if (el.dataset.rail) { railToggle(el.dataset.rail); return; }
-  if (el.id === 'kr-theme') { setTheme(curTheme() === 'terminal' ? 'cyber' : 'terminal'); return; }
+  if (el.id === 'kr-theme') { setTheme(THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length]); return; }
   if (el.id === 'kr-screen') { act({a: 'screen'}); return; }
   if (el.id === 'kr-phone') { phoneRemoteMenu(); return; }
+  if (el.id === 'kr-tailscale') { tsToggle(); return; }
+  if (el.id === 'kr-artexwin') { awToggle(); return; }
   if (el.id === 'kr-adapter1') { adapterMenu(0); return; }
   if (el.id === 'kr-adapter2') { adapterMenu(1); return; }
   if (view === 'remotes' && rmActivate(el)) return;
@@ -1507,6 +1565,20 @@ function promptBox(q, d, value, yes) {     // the same box with a line to type i
   $('#m-in').value = value || '';
   $('#modal').classList.add('ask');
 }
+function renderAiDrive() {                // Claude operating Spectral (digi-spectral-drive): a banner, and End to stop it
+  const b = $('#aidrive'); if (!b) return;
+  const u = st && st.ai_drive;
+  if (!b.dataset.wired) { b.dataset.wired = '1'; $('#aidrive-end').onclick = () => act({a: 'ai_drive_off'}); }
+  if (!u) { b.style.display = 'none'; return; }
+  const t = new Date(u * 1000), hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  $('#aidrive-t').textContent = '● Claude is operating Spectral · transmitting stays with you · until ' + hm;
+  b.style.display = '';
+}
+function passBox(q, d, yes) {               // promptBox for a passphrase: the line hides what is typed, emptied on close
+  promptBox(q, d, '', v => yes(v));
+  const inp = $('#m-in'); inp.type = 'password'; inp.setAttribute('autocomplete', 'off');
+  setTimeout(() => inp.focus(), 60);
+}
 function modalKey(e) {
   const k = e.key, ask = $('#modal').classList.contains('ask'), inp = $('#m-in');
   if (ask && document.activeElement === inp) {         // typing goes into the line
@@ -1527,6 +1599,8 @@ function closeModal(yes) {
   const f = modalYes; modalYes = null;
   restoreFocus();
   if (yes && f) f();
+  const inp = $('#m-in');
+  if (inp.type === 'password') { inp.value = ''; inp.type = 'text'; }
 }
 $('#m-no').onclick = () => closeModal(false);
 $('#m-yes').onclick = () => closeModal(true);
@@ -4787,7 +4861,7 @@ function snItem(x, D) {                  // [key, class, inside, channel]
 }
 const WA_LABEL = {deauth: 'Deauth', handshake: 'Handshake capture', wifite: 'Wifite', mdk4_deauth: 'mdk4 deauth', mdk4_beacon: 'Beacon flood'};
 const WA_ROW = {'wa-deauth': 'deauth', 'wa-handshake': 'handshake', 'wa-wifite': 'wifite', 'wa-mdk4d': 'mdk4_deauth', 'wa-mdk4b': 'mdk4_beacon'};
-const WA_IDS = ['wr-wa-sep', 'wr-wa-deauth', 'wr-wa-handshake', 'wr-wa-wifite', 'wr-wa-mdk4d', 'wr-wa-mdk4b', 'wr-wa-stop'];
+const WA_IDS = ['wr-wa-sep', 'wr-wa-deauth', 'wr-wa-handshake', 'wr-wa-wifite', 'wr-wa-mdk4d', 'wr-wa-mdk4b', 'wr-wa-stop', 'wr-wa-save', 'wr-wa-vault'];
 const WA_DUR = [['1 min', 60], ['2 min', 120], ['5 min', 300], ['until I stop', 900]];
 let waStart = 0, waStartAction = '';     // the moment a transmit was confirmed, for the "starting…" status
 function waGo(action, payload) { waStart = Date.now() / 1000; waStartAction = action; act(payload); }
@@ -4804,6 +4878,10 @@ function renderWifiAudit() {
   }
   $('#wr-wa-stop').style.display = run ? '' : 'none';
   $('#wv-wa-stop').textContent = run ? '● ' + (WA_LABEL[run.action] || run.action) + ' · ' + (run.left || 0) + 's · A stops' : '';
+  const L = W.last || {}, sv = $('#wv-wa-save');      // Save capture: a handshake kept in memory goes to the job vault
+  if (sv) sv.textContent = run ? '—' : (L.action === 'handshake' && /captured/i.test(L.result || '') ? 'handshake ready · A ▶' : 'A ▶');
+  const VS = ((st && st.sniff) || {}).vault, vv = $('#wv-wa-vault');
+  if (vv) vv.textContent = VS === 'open' ? 'open · A closes' : VS === 'closed' ? 'closed · A opens' : VS === 'none' ? 'none on this kit' : '';
 }
 function waAPs() {                        // the networks from the last/current Wi-Fi scan, strongest signal first
   const D = SN.data; if (!D || !D.aps) return [];
@@ -5103,6 +5181,16 @@ function snActivate(el) {
     confirmBox(f ? 'Open ' + f + ' in Wireshark?' : 'Open Wireshark?', 'Lab only. Wireshark opens in its own window over this one (the trackball and keyboard work there); close it to come back.'
       + (f ? '' : ' Nothing is saved yet: switch “Save packets” on while a sniffer runs.'), () => act({a: 'wireshark'}));
   } else if (id === 'wr-wa-stop') { confirmBox('Stop the audit action?', 'Stops transmitting at once and gives the Wi-Fi back.', () => act({a: 'wa_stop', back: true})); }
+  else if (id === 'wr-wa-save') {
+    if (((st && st.sniff) || {}).vault === 'closed') passBox('Save the capture: job vault passphrase?', 'The job vault is closed. Type its passphrase: the vault opens, then the newest handshake capture is copied into it so it survives a restart. The passphrase is kept nowhere.', pw => act({a: 'wa_save', pass: pw}));
+    else confirmBox('Save the handshake capture?', 'Copies the newest handshake capture from memory into the job vault (its sniff folder), so it survives a restart.', () => act({a: 'wa_save'}));
+  }
+  else if (id === 'wr-wa-vault') {
+    const VS = ((st && st.sniff) || {}).vault;
+    if (VS === 'open') confirmBox('Close the job vault?', 'Locks its files away until the passphrase is typed again. Close anything that has a file in it open first.', () => act({a: 'vault_close'}));
+    else if (VS === 'closed') passBox('Open the job vault?', 'Type its passphrase. It goes to the kit\'s vault tool and is kept nowhere.', pw => act({a: 'vault_open', pass: pw}));
+    else toast('There is no job vault on this kit.');
+  }
   else if (id.startsWith('wr-wa-')) { waRun(WA_ROW[id.slice(3)]); }
   else if (key.startsWith('wa-') || key.startsWith('wc-')) {
     if (mode !== 'wifi' || !D || D.mode !== 'wifi') { toast('The Wi-Fi sniffer is stopped: start it to lock on a channel.'); return true; }
@@ -5132,7 +5220,7 @@ function snKeysLine(el) {                 // the keys line says what A does on t
     'wr-sniff': mode === 'wifi' ? 'stop, give the Wi-Fi back' : 'start (asks first)', 'wr-cap': mode === 'net' ? 'stop' : 'start (asks first)',
     'wr-kis': mode === 'kismet' ? 'stop, give the Wi-Fi back' : 'start (asks first)', 'wr-kpage': 'open its page', 'wr-link': 'next link',
     'wr-band': S.channel ? 'sweep all channels' : 'next band', 'wr-view': 'next view', 'wr-save': S.saving ? 'stop saving' : 'save to a file (asks)',
-    'wr-shark': 'open in Wireshark (asks)', 'wr-wa-stop': 'stop the run',
+    'wr-shark': 'open in Wireshark (asks)', 'wr-wa-stop': 'stop the run', 'wr-wa-save': 'save to the job vault (asks)', 'wr-wa-vault': 'open or close it (asks)',
     'wr-wa-deauth': 'pick a target from the scan', 'wr-wa-handshake': 'pick a target from the scan',
     'wr-wa-wifite': 'pick a target from the scan', 'wr-wa-mdk4d': 'pick a target from the scan',
     'wr-wa-mdk4b': 'set an ESSID to flood'}[el.id];
@@ -5192,10 +5280,12 @@ function railToggle(name) {
 function fullScreen() { return Math.abs(innerWidth - screen.width) < 4 && Math.abs(innerHeight - screen.height) < 4; }
 function renderScreen() { const el = $('#kv-screen'); if (el) el.textContent = fullScreen() ? 'full screen' : 'window'; }
 addEventListener('resize', () => { renderScreen(); if (view === 'listen') wfFrame(null); });
-function curTheme() { return document.documentElement.getAttribute('data-theme') === 'terminal' ? 'terminal' : 'cyber'; }
+const THEMES = ['orbiter', 'cyber', 'terminal'], THEME_NAMES = { orbiter: 'Orbiter', cyber: 'Cyber', terminal: 'Terminal' };
+function curTheme() { const t = document.documentElement.getAttribute('data-theme'); return THEMES.includes(t) ? t : 'cyber'; }
 function setTheme(name) {
-  if (name === 'terminal') document.documentElement.setAttribute('data-theme', 'terminal');
-  else document.documentElement.removeAttribute('data-theme');
+  if (!THEMES.includes(name)) name = 'orbiter';
+  if (name === 'cyber') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', name);
   try { localStorage.setItem('spectral-theme', name); } catch (e) {}
   if (view === 'kit') renderKit();
 }
@@ -5233,6 +5323,8 @@ function setAdapter(slot, ifc) {
   if (ifc && slots[slot ? 0 : 1] === ifc) slots[slot ? 0 : 1] = '';   // the two must differ: moving an adapter frees the other slot
   act({a: 'phone_adapters', slots: slots});
 }
+function tsToggle() { const k = st && st.kit, ts = (k && k.tailscale) || {}; act({a: 'tailscale', on: !ts.up}); }
+function awToggle() { const k = st && st.kit, aw = (k && k.artex_window) || {}; act({a: 'artex_window', on: !aw.open, hours: 8}); }
 function renderKit() {
   const tc = (st && st.kit || {}).temp_c;
   $('#k-temp').textContent = tc == null ? '\u2014' : tc.toFixed(1) + ' \u00b0C';
@@ -5242,7 +5334,7 @@ function renderKit() {
   toolsShow();
   { const e = $('#kv-wfpal'); if (e) e.textContent = WF_PAL_NAMES[wfPalette()] || wfPalette(); }
   renderScreen();
-  if ($('#kv-theme')) $('#kv-theme').textContent = curTheme() === 'terminal' ? 'Terminal' : 'Cyber';
+  if ($('#kv-theme')) $('#kv-theme').textContent = THEME_NAMES[curTheme()];
   const pr = (st && st.phone_remote) || {on: false, secs: 0};
   const pe = $('#kv-phone');
   if (pe) { pe.textContent = pr.on ? 'on · ' + remoteLeft(pr.secs) + ' left' : 'off'; pe.className = 'v ' + (pr.on ? 'okc' : 'muted'); }
@@ -5270,6 +5362,26 @@ function renderKit() {
   }
   const k = st && st.kit; if (!k || !k.t) return;
   for (const n of ['GPS', 'LORA', 'SDR', 'USB']) { const v = k.rails ? k.rails[n] : null; const el = $('#kr-' + n); el.textContent = v == null ? '?' : v ? 'ON' : 'off'; el.className = 'v ' + (v ? 'okc' : 'muted'); }
+  { const ts = (k && k.tailscale) || {}, el = $('#kv-tailscale');
+    for (const id of ['#kr-tailscale', '#kv-tailscale-note'])        // left out where its helper is not installed
+      if ($(id)) $(id).style.display = ts.have === false ? 'none' : '';
+    if (el) {
+      let t = 'off';
+      if (ts.up) t = 'on' + (ts.ip ? ' \u00b7 ' + ts.ip : '');
+      else if (ts.state === 'NeedsLogin') t = 'sign in needed';
+      else if (ts.running) t = 'starting\u2026';
+      el.textContent = t; el.className = 'v ' + (ts.up ? 'okc' : 'muted');
+      const note = $('#kv-tailscale-note');
+      if (note) note.textContent = ts.loginurl ? ('Sign in to add this kit: ' + ts.loginurl)
+        : 'A turns the Tailscale VPN on or off. On first use it shows a sign-in link to approve this kit on your tailnet.';
+    } }
+  { const aw = (k && k.artex_window) || {}, el = $('#kv-artexwin');
+    for (const id of ['#kr-artexwin', '#kv-artexwin-note'])           // left out where its helper is not installed
+      if ($(id)) $(id).style.display = aw.have === false ? 'none' : '';
+    if (el) {
+      el.textContent = aw.open ? ('OPEN' + (aw.until ? ' until ' + aw.until : '')) : 'closed';
+      el.className = 'v ' + (aw.open ? 'okc' : 'muted');
+    } }
   const b = k.bat || {};
   $('#k-bat').textContent = b.pct != null ? b.pct + '%' : '—';
   $('#k-bat2').textContent = (b.status || '') + (b.ac ? ' · on the charger' : ' · on battery');
@@ -7527,6 +7639,7 @@ async function tick() {
     if (!lastNote && st.notes && st.notes.length) lastNote = st.notes[st.notes.length - 1].t;
     if (!meta) { meta = await (await fetch('/api/meta', {cache: 'no-store'})).json(); buildListenStart(); buildPoliceStart(); }
     render();
+    renderAiDrive();
   } catch (e) {
     $('#now').textContent = 'The radio server stopped: press Select twice, or start a radio tool from the menu.';
   } finally { busy = false; }
@@ -7547,5 +7660,6 @@ setInterval(tick, 1000);
 requestAnimationFrame(beepLoop);
 wfLoop();
 </script>
+<div id="aidrive" style="display:none;position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#c2185b;color:#fff;padding:3px 6px 4px 12px;border-radius:0 0 10px 10px;font:600 14px/1.4 sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.5)"><span id="aidrive-t"></span> <button id="aidrive-end" style="font:600 13px sans-serif;margin-left:8px;border:0;border-radius:6px;padding:1px 10px;background:#fff;color:#c2185b">End</button></div>
 </body>
 </html>
