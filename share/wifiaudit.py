@@ -29,17 +29,26 @@ OUTDIRS = (os.path.join(digiconf.user_home(), 'job', 'sniff'), '/run/digi-wifi-a
 
 def outdir_ok(d):
     """Captures go to the job vault or to memory. The runner took any folder; as root, that is any folder at all.
-    (RUN is the second of the two unless a test has moved it; sudo does not pass a caller's environment on.)"""
-    return d in (None, '') or d in OUTDIRS or os.path.abspath(d) == os.path.abspath(RUN)
+    (RUN and VAULT_SNIFF are the two unless a test has moved them; sudo does not pass a caller's environment on.)"""
+    return d in (None, '') or d in OUTDIRS or os.path.abspath(d) in (os.path.abspath(RUN), os.path.abspath(VAULT_SNIFF))
 RUN = os.environ.get('DIGI_WA_RUN') or '/run/digi-wifi-audit'          # state.json and pid while a run is on
 MON = os.environ.get('DIGI_WA_MON') or 'wlan0mon'                      # the monitor-mode interface
 ACTIONS = ('deauth', 'handshake', 'wifite', 'mdk4_deauth', 'mdk4_beacon')
+CAPTURES = ('handshake', 'wifite')                   # the actions that write captures
 HARD_MAX_SECS = 900                                   # a run never lasts longer than this (an auto-stop; Stop ends it early)
 BSSID_RE = re.compile(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$')
 MAC_RE = re.compile(r'([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}')
 RUNLOGS = os.environ.get('DIGI_WA_RUNLOGS') or '/var/log/digitalis/wifi-audit-runs'   # each run's tool output, root only
 RUNLOGS_KEEP = 30
 VAULT_SNIFF = os.environ.get('DIGI_WA_VAULT') or OUTDIRS[0]   # the job vault's sniff folder: the only place a capture is saved
+TMP = os.environ.get('DIGI_WA_TMP') or '/tmp'          # where Wifite keeps its own capture while it works
+# Room. A capture writes every frame of its network: a busy one fills hundreds of MB in minutes (11 Dec 2026: a
+# five-minute capture filled /run, a memory filesystem the kit's Remote Help shares, and Remote Help could not start).
+# So a run does not start, and stops early, when a filesystem it writes to (its capture folder, its run folder, /tmp)
+# falls under its floor, or the kit's free memory does (/run and often /tmp live in memory).
+FLOOR_MIN, FLOOR_PART, FLOOR_MAX = 64 << 20, 0.10, 1 << 30   # 10% of the filesystem, at least 64 MB, at most 1 GB
+MEM_FLOOR_MIN, MEM_FLOOR_PART = 256 << 20, 0.10                # the same for memory: 10% of it, at least 256 MB
+GUARD_EVERY = 2.0                                               # seconds between looks while a run is on
 
 
 def norm_bssid(b):
@@ -264,6 +273,153 @@ def detail():
     return out
 
 
+def _floor(total):
+    """The room a filesystem keeps free while a run writes to it. DIGI_WA_FLOOR_MB is for tests (sudo does not pass
+    a caller's environment on)."""
+    test = os.environ.get('DIGI_WA_FLOOR_MB')
+    if test:
+        return int(float(test) * (1 << 20))
+    return min(FLOOR_MAX, max(FLOOR_MIN, int(total * FLOOR_PART)))
+
+
+def _mem_floor(total):
+    test = os.environ.get('DIGI_WA_MEMFLOOR_MB')                  # tests only, as above
+    if test:
+        return int(float(test) * (1 << 20))
+    return max(MEM_FLOOR_MIN, int(total * MEM_FLOOR_PART))
+
+
+def _meminfo():
+    """(MemTotal, MemAvailable) in bytes, or None."""
+    try:
+        m = {}
+        for ln in open('/proc/meminfo'):
+            k, _, v = ln.partition(':')
+            if k in ('MemTotal', 'MemAvailable'):
+                m[k] = int(v.split()[0]) * 1024
+        return m['MemTotal'], m['MemAvailable']
+    except (OSError, KeyError, ValueError, IndexError):
+        return None
+
+
+def room_paths(outdir):
+    """The folders a run writes to: its captures, its run folder (the tool's output) and /tmp (Wifite's work)."""
+    out = []
+    for p in (outdir or RUN, RUN, TMP):
+        if p and p not in out:
+            out.append(p)
+    return out
+
+
+def _existing(p):
+    """p, or the nearest folder above it that exists (the run folder is made when the run starts)."""
+    p = os.path.abspath(p)
+    while not os.path.exists(p) and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    return p
+
+
+def where_word(p):
+    """A folder in the words the kit's screen uses."""
+    if p == 'memory':
+        return "the kit's memory"
+    if os.path.abspath(p) == os.path.abspath(VAULT_SNIFF):
+        return 'the job vault'
+    if os.path.abspath(p) == os.path.abspath(RUN) or p.startswith('/run/'):
+        return 'memory (/run)'
+    return p
+
+
+def short_of_room(paths, mem=True):
+    """The first place a run must not fill any further, as (folder or 'memory', MB left), else None. mem: also the
+    kit's free memory (a capture in /run or a /tmp in memory takes it)."""
+    seen = set()
+    for p in paths:
+        q = _existing(p)
+        try:
+            dev = os.stat(q).st_dev
+            st = os.statvfs(q)
+        except OSError:
+            continue
+        if dev in seen:
+            continue
+        seen.add(dev)
+        free, total = st.f_bavail * st.f_frsize, st.f_blocks * st.f_frsize
+        if total and free < _floor(total):
+            return p, free >> 20
+    m = _meminfo() if mem else None
+    if m and m[1] < _mem_floor(m[0]):
+        return 'memory', m[1] >> 20
+    return None
+
+
+def hand_over(folder, since):
+    """Captures a run made in the job vault go to the vault's user, readable by them alone: the tools run as root, and
+    Wifite also makes a folder of its own (hs). Only what this run made: root's files changed since it started, with
+    one name each, opened without following a link and found through the folder already opened, so a name the
+    vault's user swaps for a link meanwhile is not followed. Returns how many it handed over."""
+    import stat
+    n = 0
+    try:
+        top = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return 0
+    try:
+        own = os.fstat(top)
+        if own.st_uid == 0:                                    # not a vault folder: nothing to hand over
+            return 0
+
+        def fix(dfd, name, want_dir):
+            nonlocal n
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_DIRECTORY if want_dir else 0)
+            try:
+                fd = os.open(name, flags, dir_fd=dfd)
+            except OSError:
+                return None
+            keep = False
+            try:
+                s = os.fstat(fd)
+                ok = (s.st_uid == 0 and s.st_mtime >= since - 2 and
+                      (stat.S_ISDIR(s.st_mode) if want_dir else (stat.S_ISREG(s.st_mode) and s.st_nlink == 1)))
+                if ok:
+                    os.fchown(fd, own.st_uid, own.st_gid)
+                    os.fchmod(fd, 0o700 if want_dir else 0o600)
+                    n += 1
+                keep = want_dir and stat.S_ISDIR(s.st_mode)        # the caller lists it, then closes it
+            except OSError:
+                pass
+            finally:
+                if not keep:
+                    os.close(fd)
+            return fd if keep else None
+
+        for name in os.listdir(top):
+            try:
+                s = os.stat(name, dir_fd=top, follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISREG(s.st_mode):
+                fix(top, name, False)
+            elif stat.S_ISDIR(s.st_mode) and name == 'hs':     # Wifite's own folder of handshakes
+                sub = fix(top, name, True)
+                if sub is None:
+                    continue
+                try:
+                    for inner in os.listdir(sub):
+                        try:
+                            if stat.S_ISREG(os.stat(inner, dir_fd=sub, follow_symlinks=False).st_mode):
+                                fix(sub, inner, False)
+                        except OSError:
+                            continue
+                finally:
+                    os.close(sub)
+    except OSError:
+        pass
+    finally:
+        os.close(top)
+    return n
+
+
 def _descendants(pid):
     """pid and every process under it (timeout puts the tool in its own group, so a group kill isn't enough)."""
     kids = {}
@@ -315,18 +471,21 @@ def save_capture(dest):
     if not stat.S_ISDIR(d.st_mode) or os.path.realpath(dest) != dest or d.st_uid == 0:
         return False, 'the job vault folder is not as expected; nothing saved'
     caps = []
-    try:
-        names = os.listdir(RUN)
-    except OSError:
-        names = []
-    for n in names:
-        if n.startswith('handshake') and n.endswith('.cap'):
-            try:
-                s = os.lstat(os.path.join(RUN, n))
-            except OSError:
+    for folder in (RUN, os.path.join(RUN, 'hs')):          # airodump's captures, and Wifite's own folder of them
+        try:
+            if folder != RUN and not stat.S_ISDIR(os.lstat(folder).st_mode):
                 continue
-            if stat.S_ISREG(s.st_mode) and s.st_size > 24:
-                caps.append((s.st_mtime, os.path.join(RUN, n)))
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for n in names:
+            if n.startswith('handshake') and n.endswith('.cap'):
+                try:
+                    s = os.lstat(os.path.join(folder, n))
+                except OSError:
+                    continue
+                if stat.S_ISREG(s.st_mode) and s.st_size > 24:
+                    caps.append((s.st_mtime, os.path.join(folder, n)))
     if not caps:
         return False, 'no handshake capture in memory (one made while the vault was open is already in it)'
     when, src = max(caps)
@@ -345,29 +504,37 @@ def save_capture(dest):
     return True, 'saved %s to the job vault' % name
 
 
+def _kill_tree(pid):
+    """SIGTERM, then SIGKILL, to pid and every process under it. True if a signal reached one."""
+    import signal
+    hit = False
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for p in _descendants(pid):
+            try:
+                os.kill(p, sig)
+                hit = True
+            except OSError:
+                pass
+        time.sleep(0.4)
+        try:
+            os.kill(pid, 0)                           # still there? escalate to SIGKILL
+        except OSError:
+            break
+    return hit
+
+
 def stop():
     """Stop any run at once: kill the daemon and every process under it. Returns what it stopped."""
-    import signal
     s = read_state()
     pid = s.get('pid')
     killed = False
     if s.get('state') == 'running' and pid:
-        for sig in (signal.SIGTERM, signal.SIGKILL):
-            procs = _descendants(pid)
-            for p in procs:
-                try:
-                    os.kill(p, sig)
-                    killed = True
-                except OSError:
-                    pass
-            time.sleep(0.4)
-            try:
-                os.kill(pid, 0)                       # daemon still there? escalate to SIGKILL
-            except OSError:
-                break
+        killed = _kill_tree(pid)
     if s.get('state') == 'running':
         log(s.get('action'), s.get('bssid'), s.get('essid'), note='stopped')
         keep_run_log(s.get('action'), 'stopped')
+        if s.get('dir') and os.path.abspath(s['dir']) != os.path.abspath(RUN):
+            hand_over(s['dir'], s.get('started') or 0)   # the daemon that would have done it is gone
         blob = _log_blob().lower()
         got = s.get('action') in ('handshake', 'wifite') and ('wpa handshake' in blob or 'captured' in blob)
         _write_state(dict(s, state='stopped', ended=time.time(),
@@ -389,6 +556,13 @@ def run_action(action, bssid=None, essid=None, client=None, channel=None, secs=6
         return False, 'bad request: %s' % exc
     if not os.path.exists('/sys/class/net/%s' % MON) and not os.environ.get('DIGI_WA_NOIFCHECK'):
         return False, 'monitor mode (%s) is not up' % MON
+    work = outdir or RUN                                  # the tools run in the capture folder: Wifite keeps its own there
+    capture = action in CAPTURES
+    paths = room_paths(outdir) if capture else [RUN]      # the others only write their output to the run folder
+    short = short_of_room(paths, mem=capture)
+    if short:
+        return False, 'not enough room to start: %s has %d MB left (a capture could fill it)' % (
+            where_word(short[0]), short[1])
     msg = 'running %s against %s for %ds' % (action, norm_bssid(bssid or '') or essid, secs)
     pid = os.fork()                                       # double-fork: the parent returns at once, the daemon runs on
     if pid > 0:
@@ -405,17 +579,41 @@ def run_action(action, bssid=None, essid=None, client=None, channel=None, secs=6
         for fd in (0, 1, 2):
             os.dup2(dn, fd)
         os.makedirs(RUN, exist_ok=True)
+        started = time.time()
         _write_state({'state': 'running', 'action': action, 'bssid': norm_bssid(bssid or '') or None, 'essid': essid,
-                      'started': time.time(), 'secs': secs, 'pid': os.getpid()})
+                      'started': started, 'secs': secs, 'pid': os.getpid(), 'dir': work})
         log(action, bssid, essid, secs, 'start')
         import subprocess
-        rc = subprocess.call(argv, stdout=open(os.path.join(RUN, 'last.log'), 'w'), stderr=subprocess.STDOUT)
-        keep_run_log(action, 'rc%s' % rc)
+        short = None
+        with open(os.path.join(RUN, 'last.log'), 'w') as out:
+            proc = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, cwd=work)
+            while True:                                   # the room guard: a look every GUARD_EVERY seconds
+                try:
+                    rc = proc.wait(timeout=GUARD_EVERY)
+                    break
+                except subprocess.TimeoutExpired:
+                    short = short_of_room(paths, mem=capture)
+                    if short:
+                        _kill_tree(proc.pid)
+                        rc = proc.wait()
+                        break
+        keep_run_log(action, 'room' if short else 'rc%s' % rc)
+        if os.path.abspath(work) != os.path.abspath(RUN):
+            hand_over(work, started)
         s = read_state()
         if s.get('state') == 'running':                   # only our own run writes the ending (stop may have won)
-            result = summarize(action, rc, secs, _log_blob())
-            _write_state(dict(s, state='done', rc=rc, result=result, ended=time.time()))
-            log(action, bssid, essid, secs, 'done rc=%s' % rc)
+            if short:
+                low = _log_blob().lower()
+                got = capture and ('wpa handshake' in low or 'captured' in low)
+                result = '%s - stopped early: %s had %d MB left' % (
+                    'WPA handshake captured' if got else ('no handshake yet' if capture else 'ran'),
+                    where_word(short[0]), short[1])
+                _write_state(dict(s, state='done', rc=rc, result=result, ended=time.time(), room=where_word(short[0])))
+                log(action, bssid, essid, secs, 'stopped early: %s short' % where_word(short[0]))
+            else:
+                result = summarize(action, rc, secs, _log_blob())
+                _write_state(dict(s, state='done', rc=rc, result=result, ended=time.time()))
+                log(action, bssid, essid, secs, 'done rc=%s' % rc)
     except Exception:
         pass
     finally:

@@ -5,6 +5,11 @@ if [ "$1" = configure ]; then
     # The desktop user, its sudo rules for the helpers, and the user Web Access runs as: the user already set, else
     # whoever ran sudo, else the first ordinary user. It never fails the install; spectral-setup --user changes it.
     spectral-setup --configure || true
+    # an upgrade: the two optional services run the new code if they were running (they are not stopped for it)
+    if [ -n "$2" ] && [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        systemctl try-restart digi-phone-link.service digi-tz-gps.service || true
+    fi
 fi
 #DEBHELPER#
 exit 0

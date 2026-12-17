@@ -39,6 +39,7 @@ OPTS = {
     'rate': [960000, 1024000, 1400000, 1800000, 2048000, 2400000],
     'fft': [1024, 2048, 4096, 8192],
     'fps': [5, 10, 15, 20, 25],
+    'engine': ['flowgraph', 'digirx'],        # which receiver does the work (digirx is the lean one)
     'avg': [1.0, 0.7, 0.5, 0.35, 0.2, 0.1],                                   # spectrum smoothing (1 = none)
     'hang': [0.5, 1.0, 2.0, 2.5, 3.0, 5.0, 8.0],                              # seconds a scan waits after a signal ends
     'wfmin': [-10, -6, -4, -2, 0, 2, 4, 6, 10],                               # waterfall colours: dB over the noise

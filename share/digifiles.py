@@ -48,6 +48,7 @@ def _roots():
         'trackers': (os.path.join(HOME, 'Recordings', 'Trackers'), 'Trackers that were flagged: when, where, why', False),
         'satellites': (os.path.join(HOME, 'Pictures', 'Satellites'), 'Weather-satellite passes', False),
         'notes': (os.path.join(HOME, 'Notes'), 'Notes written here', True),
+        'flipper': (os.path.join(HOME, 'Flipper'), 'Flipper Zero apps and captures, read not run', False),
     }
 
 
@@ -55,6 +56,11 @@ ROOTS = _roots()
 MAX_LIST = 400
 MAX_NOTE = 64 * 1024                 # a note is a note, not a log
 TEXT_EXT = {'.txt', '.md', '.json', '.csv', '.log', '.cfg', '.ini'}
+# Files this screen can REPORT ON rather than just list. A .fap is a Cortex-M4 object that cannot run on this
+# kit at all; a .sub is a capture this kit may or may not be able to hear or answer. Both are read and judged,
+# never executed - see fapinfo.py and flipper.py, which carry the honesty.
+LOOK_EXT = {'.fap': 'fap', '.sub': 'sub', '.ir': 'ir', '.rfid': 'rfid'}
+MAX_LOOK = 4 * 1024 * 1024           # a .fap is tens of kB; this is a sanity bound, not a real limit
 SHRED_PASSES = 1                     # see the docstring: one pass, and no pretence that this is forensic
 
 
@@ -100,8 +106,10 @@ def listing(key, limit=MAX_LIST):
             st = os.stat(p)
         except (Denied, OSError):
             continue
+        ext = os.path.splitext(n)[1].lower()
         out.append({'name': n, 'dir': os.path.isdir(p), 'bytes': 0 if os.path.isdir(p) else st.st_size,
-                    'mtime': st.st_mtime, 'text': os.path.splitext(n)[1].lower() in TEXT_EXT})
+                    'mtime': st.st_mtime, 'text': ext in TEXT_EXT,
+                    'look': '' if os.path.isdir(p) else LOOK_EXT.get(ext, '')})
     out.sort(key=lambda e: (-e['mtime'], e['name']))
     return out[:int(limit)]
 
@@ -141,6 +149,42 @@ def read_text(key, name, limit=MAX_NOTE):
             return fh.read(limit)
     except OSError as exc:
         raise Denied('it could not be read: %s' % str(exc)[:60])
+
+
+def inspect(key, name):
+    """Report on a file this screen understands, WITHOUT running it.
+
+    A .fap is an ARM Cortex-M4 object for the Flipper's firmware: it could not execute on this kit even if
+    something here tried, so the only sane thing to do with one is read it and say what it would need. A .sub
+    is a sub-GHz capture, which this kit may be able to hear, decode, both or neither.
+
+    Returns the one shape the Files screen draws, whichever it turns out to be, so a new file type is a new
+    reader here and no new screen.
+    """
+    p = safe_path(key, name)
+    kind = LOOK_EXT.get(os.path.splitext(p)[1].lower(), '')
+    if not kind:
+        raise Denied('there is nothing to report about that kind of file')
+    if os.path.isdir(p):
+        raise Denied('that is a folder')
+    try:
+        if os.path.getsize(p) > MAX_LOOK:
+            raise Denied('that file is too big to read here')
+    except OSError:
+        raise Denied('it could not be read')
+    if kind == 'fap':
+        import fapinfo
+        return fapinfo.report(p, name=os.path.basename(name))
+    if kind == 'sub':
+        import flipper
+        return flipper.report(p, name=os.path.basename(name))
+    if kind == 'ir':
+        import infrared
+        return infrared.report(p, name=os.path.basename(name))
+    if kind == 'rfid':
+        import lfrfid
+        return lfrfid.report(p, name=os.path.basename(name))
+    raise Denied('there is no reader for that here')
 
 
 def clean_note_name(name):

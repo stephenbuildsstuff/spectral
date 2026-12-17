@@ -23,11 +23,11 @@ chmod 644 /tmp/dv-test/*.sym
 pkill -u kali -f "digi-radio _serve" 2>/dev/null || true
 pkill -u kali -f "multi_rx.py" 2>/dev/null || true
 sleep 1
-sed "s|DIGI_NETSCAN_TEST_VETH=1|DIGI_NETSCAN_TEST_VETH=1 DIGI_OP25_APPS=$RIG/src/op25/gr-op25_repeater/apps DIGI_OP25_PY=$RIG/py DIGI_DV_REPLAY=/tmp/dv-test/replay.sym|" /tmp/claude-rx-inkit.sh > /tmp/claude-dv-inkit.sh
-grep -q DIGI_DV_REPLAY /tmp/claude-dv-inkit.sh || { echo "could not add the rig to the made-up kit's environment"; exit 1; }
-chmod 755 /tmp/claude-dv-inkit.sh
+sed "s|DIGI_NETSCAN_TEST_VETH=1|DIGI_NETSCAN_TEST_VETH=1 DIGI_OP25_APPS=$RIG/src/op25/gr-op25_repeater/apps DIGI_OP25_PY=$RIG/py DIGI_DV_REPLAY=/tmp/dv-test/replay.sym|" /tmp/spectral-rx-inkit.sh > /tmp/spectral-dv-inkit.sh
+grep -q DIGI_DV_REPLAY /tmp/spectral-dv-inkit.sh || { echo "could not add the rig to the made-up kit's environment"; exit 1; }
+chmod 755 /tmp/spectral-dv-inkit.sh
 rm -f /run/user/30033/digi-radio/mode.json /run/user/30033/digi-radio/dv.json /run/user/30033/digi-radio/dv.want
-(/tmp/claude-dv-inkit.sh /usr/local/bin/digi-radio _serve > /tmp/claude-rx-serve.log 2>&1 &)
+(/tmp/spectral-dv-inkit.sh /usr/local/bin/digi-radio _serve > /tmp/spectral-rx-serve.log 2>&1 &)
 for i in $(seq 1 30); do curl -s -o /dev/null --noproxy 127.0.0.1 http://127.0.0.1:8090/api/meta && break; sleep 0.3; done
 curl -s --noproxy 127.0.0.1 http://127.0.0.1:8090/api/meta | python3 -c "import json,sys; m=json.load(sys.stdin); print('made-up kit up, page version', m['version'])"
 ls /usr/local/share/digi-radio/dv/

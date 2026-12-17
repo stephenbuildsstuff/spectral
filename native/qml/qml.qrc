@@ -1,0 +1,32 @@
+<RCC>
+  <qresource prefix="/qml">
+    <file>qmldir</file>
+    <file>Theme.qml</file>
+    <file>Readers.qml</file>
+    <file>Main.qml</file>
+    <file>Home.qml</file>
+    <file>Listen.qml</file>
+    <file>Scan.qml</file>
+    <file>Ham.qml</file>
+    <file>Police.qml</file>
+    <file>Tracks.qml</file>
+    <file>Sat.qml</file>
+    <file>Sensors.qml</file>
+    <file>Radar.qml</file>
+    <file>Remotes.qml</file>
+    <file>Files.qml</file>
+    <file>Mesh.qml</file>
+    <file>Wifi.qml</file>
+    <file>Net.qml</file>
+    <file>Index.qml</file>
+    <file>Settings.qml</file>
+    <file>Wardrive.qml</file>
+    <file>index.json</file>
+    <file>Tile.qml</file>
+    <file>SetRow.qml</file>
+    <file>Chip.qml</file>
+    <file>KeyHints.qml</file>
+    <file>Corners.qml</file>
+    <file>Dialogs.qml</file>
+  </qresource>
+</RCC>

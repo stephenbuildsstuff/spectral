@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """TEST STAND-IN (off the kit): a made-up room. Writes a /proc/net/wireless-like file 10 times a second with a
-kit0 level that follows the scene in /tmp/claude-test/scene: still | walk | far | stand."""
+kit0 level that follows the scene in /tmp/spectral-test/scene: still | walk | far | stand."""
 import random, time
-F, SCENE = '/tmp/claude-test/wireless', '/tmp/claude-test/scene'
+F, SCENE = '/tmp/spectral-test/wireless', '/tmp/spectral-test/scene'
 level, walk = -61.0, 0.0
 while True:
     try:

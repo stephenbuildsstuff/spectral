@@ -98,6 +98,14 @@ service UUID, characteristic and opcode are in a document we cannot cite. AIRTAG
 purpose: it gets filled in from a measurement against a tag in stephenbuildsstuff's hand, and until then this module
 says it cannot beep an AirTag rather than firing a guessed write at somebody's property.
 
+A CANDIDATE IS NOT A MEASUREMENT, and that distinction is the whole reason AIRTAG_* is still empty while
+CANDIDATES has grown. We now have a strong hypothesis for the AirTag sound - one byte, 0xAF, to the
+write-only 7dfc9001 - and it is strong for two reasons that arrived independently: this kit's own read of a
+separated tag found that characteristic sitting beside the control point, and a GPL-3.0 project that
+demonstrably rings AirTags writes precisely that byte to precisely it. Both are reasons to SPEND A WRITE on
+it. Neither is a reason to ship it as a constant, because nobody here has yet watched a tag make a noise.
+Reading somebody else's working implementation tells you what they send, not what the tag does with it.
+
 ================================================================================ HOW IT TALKS
 
 Through BlueZ's own D-Bus interface, which needs no new package on this kit (dbus-python is already there)
@@ -219,10 +227,19 @@ SECS_MIN, SECS_MAX, SECS_TYPICAL = 5, 30, 12       # s3.13.4.1: the accessory de
 INFO_REQUESTS = tuple(range(0x0003, 0x000E))
 INFO_RESPONSES = tuple(r + RESPONSE_OFFSET for r in INFO_REQUESTS) + (OP_GET_IDENTIFIER + 1,)
 CONNECT_SECS = 20
-# Apple's own protocol for AirTags. Deliberately empty: see the note at the top.
+# Apple's own protocol for AirTags. Deliberately empty: see the note at the top. Nothing below fills these
+# in; only a measurement against a tag the operator owns does.
 AIRTAG_SERVICE = ''
 AIRTAG_CHAR = ''
 AIRTAG_SOUND_START = None
+# CANDIDATE characteristics, in the order worth trying, for `digi-tagprobe shot --chars`. Both are on the
+# vendor service 7dfc9000-7d1c-4951-86aa-8d9728f8d66c, and both are OURS, from `look` on a separated tag:
+# 7dfc9001 is write-only, 7dfc9003 is read/write/indicate. 9001 comes first now because the one third-party
+# implementation we can read writes to it; 9003 is the one whose reachability we measured. Naming them here
+# so the operator passes a documented pair rather than a UUID typed from memory - it is NOT a default, and
+# nothing writes to either without --chars and --yes.
+AIRTAG_CHAR_CANDIDATES = ('7dfc9001-7d1c-4951-86aa-8d9728f8d66c',
+                          '7dfc9003-7d1c-4951-86aa-8d9728f8d66c')
 
 
 def op_bytes(op, operand=b''):
@@ -652,20 +669,40 @@ def describe(gatt, addr):
 # the OPCODE is wrong - which is the expected answer for Apple's own protocol, and the first hard fact we
 # have about it.
 #
+# ALSO READ, 16 December 2026, and it is why 0xAF is now first: ckcr4lyf/airhorn-riscv (GPL-3.0,
+# main/main.c) rings a real AirTag from an ESP32-C3 by writing a single byte 0xAF to
+# 7dfc9001-7d1c-4951-86aa-8d9728f8d66c on service 7dfc9000-…, write-with-response and
+# ESP_GATT_AUTH_REQ_NONE. Two things make that worth a slot rather than worth ignoring: the characteristic
+# is the write-only one OUR OWN `look` found beside 7dfc9003, which we had already reasoned was half of a
+# split command/response pair; and its unpaired, unauthenticated path is the same one our ATT 0x0E proved
+# an AirTag leaves open to a stranger. It is still only a candidate - see the note at the top of the file.
+#
 # Every entry below carries the reason it is worth a write. That is the whole discipline: a candidate with
 # no reason is a fishing trip, and this writes at somebody's property. A raw bytes payload may stand in
 # place of an opcode where the HYPOTHESIS IS ABOUT THE ENCODING rather than about the number.
 CANDIDATES = (
-    (OP_SOUND_START, 'Sound_Start, as the Apple/Google draft defines it - the draft came out of Apple’s '
-                     'own accessory protocol, so this is the first thing to try, not a guess. MEASURED: '
-                     'this one answers ATT 0x0E on an AirTag'),
+    (b'\xaf', 'one byte, 0xAF, and the best-founded payload in this list - but still A CANDIDATE AND NOT A '
+              'MEASUREMENT. Two independent things point at it. Ours: `look` found a WRITE-ONLY 7dfc9001 '
+              'beside the read/write/indicate 7dfc9003 on the same vendor service, and a command channel '
+              'split from its response channel is a common control-point shape. Theirs: the GPL-3.0 project '
+              'ckcr4lyf/airhorn-riscv (main/main.c, read 16 December 2026) makes a real AirTag sound by '
+              'writing exactly this one byte to exactly that characteristic - write-with-response, '
+              'ESP_GATT_AUTH_REQ_NONE, no pairing - which is the same unpaired non-owner path our own ATT '
+              '0x0E already proved is open. WE HAVE NOT VERIFIED THE NUMBER, hence a candidate: it stays '
+              'out of AIRTAG_SOUND_START until a tag of the operator’s own answers it'),
     (b'\x03\x00', 'the same opcode the other way round on the wire. The draft MANDATES least-significant '
                    'octet first (s3.11.1) for the open spec; Apple’s own protocol is under no obligation '
                    'to agree, and byte order is the cheapest thing in the world to be wrong about'),
     (b'\x03', 'one byte, 0x03. An MFi control point commonly takes a single command id, and 0x03 is the '
-              'draft’s sound command with the high byte that may not exist dropped'),
+              'draft’s sound command with the high byte that may not exist dropped. The 0xAF candidate '
+              'above is a one-byte write too, which makes the SHAPE more likely than it looked'),
     (b'\x03\x00\x00\x00', 'the draft’s LSB-first form with a two-byte length of zero after it, which is '
                             'the other common control-point shape: command, then how much follows'),
+    (OP_SOUND_START, 'Sound_Start, as the Apple/Google draft defines it - the draft came out of Apple’s '
+                     'own accessory protocol, so it was the first thing to try, and not a guess. MEASURED: '
+                     'this one answers ATT 0x0E on an AirTag. Kept for the record but moved DOWN the list '
+                     'behind the untested hypotheses, because re-measuring a known negative spends one of '
+                     'the three slots the ten-second window actually gives us'),
     (OP_SOUND_STOP, 'Sound_Stop, the same source. Worth a write of its own: a tag that is not sounding may '
                     'answer a stop differently from a start, and either answer identifies the protocol'),
     (OP_GET_MODEL_NAME, 'Get_Model_Name - harmless, and an answer proves the control point is right even '

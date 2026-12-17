@@ -57,6 +57,9 @@ try:
 except ImportError:
     USER = 'kali'
 AIOV2_CTL = __import__('shutil').which('aiov2_ctl') or '/usr/local/bin/aiov2_ctl'   # HackerGadgets' board control
+# raspi-utils' pinctrl reads the board's rails, and installs into /usr/local/bin. Resolved here rather than
+# left to PATH: a start without /usr/local/bin reads every rail as unknown and says nothing about why.
+PINCTRL = __import__('shutil').which('pinctrl') or '/usr/local/bin/pinctrl'
 PORT = 8090
 URL = 'http://127.0.0.1:%d/' % PORT
 LEAFLET = '/usr/share/javascript/leaflet'        # Debian package libjs-leaflet
@@ -292,7 +295,7 @@ def sdr_cycle():
 
 
 def sdr_power_on():
-    out = run('pinctrl', 'get', '7').stdout
+    out = run(PINCTRL, 'get', '7').stdout
     if ' hi' not in out:
         run(AIOV2_CTL, 'SDR', 'on')
         time.sleep(3)
@@ -761,9 +764,25 @@ def ensure_server(env):
     return False
 
 
-def show_window(env):
-    """Bring the radio window forward, or open it as an app window (no tabs or address bar)."""
-    if wayland(env):
+NATIVE = '/usr/bin/spectral-native'        # Spectral's own window; the browser is the fallback and the phone's face
+
+
+def native_window(env, screen=''):
+    """Spectral's own window, when it is installed and the caller has not asked for the browser. It is a second
+    face on the same radio server, so everything it shows is the server's, exactly as the page's is."""
+    if os.environ.get('DIGI_RADIO_WEB') or '--web' in sys.argv:
+        return None
+    if not os.access(NATIVE, os.X_OK):
+        return None
+    return [NATIVE] + (['--screen', screen] if screen else [])
+
+
+def show_window(env, screen=''):
+    """Bring the radio window forward, or open it: Spectral's own window where it is installed, otherwise the
+    page in a browser window (no tabs or address bar). Both answer to a title that starts with Spectral."""
+    if native_window(env, screen):            # its own window is wanted: look for THAT one, further down
+        pass
+    elif wayland(env):
         if run('wlrctl', 'toplevel', 'find', 'title:Spectral', env=env).returncode == 0:
             run('wlrctl', 'toplevel', 'focus', 'title:Spectral', env=env)      # brings it back if it was minimized
             return 'raised'
@@ -772,6 +791,18 @@ def show_window(env):
         if wins:
             run('xdotool', 'windowactivate', wins[-1], env=env)
             return 'raised'
+    own = native_window(env, screen)
+    if own:                                   # its own window answers to its own class, so a browser window
+        if not wayland(env) and have('xdotool'):      # left open from before is neither raised nor disturbed
+            mine = run('xdotool', 'search', '--class', '^spectral-native$', env=env).stdout.split()
+            if mine:
+                run('xdotool', 'windowactivate', mine[-1], env=env)
+                return 'raised'
+        elif wayland(env) and run('wlrctl', 'toplevel', 'find', 'app_id:spectral-native', env=env).returncode == 0:
+            run('wlrctl', 'toplevel', 'focus', 'app_id:spectral-native', env=env)
+            return 'raised'
+        spawn(own, os.path.join(rtdir(), 'window.log'), env)
+        return 'opened'
     log = os.path.join(rtdir(), 'browser.log')
     if have('chromium'):
         cmd = ['chromium', '--app=' + URL, '--user-data-dir=' + os.path.join(env['HOME'], BROWSER_DIR),
@@ -1474,11 +1505,21 @@ def main():
                     f.write(screen + '\n')
             except OSError:
                 pass
-            print('radio window %s on %s (%s)' % (show_window(env), screen, URL))
+            print('radio window %s on %s (%s)' % (show_window(env, screen), screen, URL))
             return 0
         if wayland(env):
             if run('wlrctl', 'toplevel', 'find', 'title:Spectral', 'state:active', env=env).returncode == 0:
                 run('wlrctl', 'toplevel', 'minimize', 'title:Spectral', env=env)
+                print('radio window hidden')
+                return 0
+        elif native_window(env) and have('xdotool'):
+            # Its own window is found by its class, not by its name: a radio page left open in a browser is
+            # called Spectral too, and the key must not hide that one instead.
+            mine = run('xdotool', 'search', '--class', '^spectral-native$', env=env).stdout.split()
+            front = run('xdotool', 'getactivewindow', env=env).stdout.strip()
+            if front and front in mine:
+                for w in mine:
+                    run('xdotool', 'windowminimize', w, env=env)
                 print('radio window hidden')
                 return 0
         else:

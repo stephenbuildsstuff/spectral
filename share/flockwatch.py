@@ -41,6 +41,10 @@ import digiconf  # noqa: E402  (where this install is, and whose desktop it serv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flocksig as F  # noqa: E402
+try:                                      # pwngrid's beacon sender, which only a monitor-mode reader can see
+    import devsigs as DS  # noqa: E402
+except Exception:
+    DS = None
 
 MON = os.environ.get('DIGI_FLOCK_MON') or 'wlan0mon'
 MONITOR_TOOL = digiconf.helper('digi-monitor')       # not part of Spectral
@@ -323,7 +327,7 @@ class Watch:
         if len(self.fc) > 5000:
             self.fc = {}
         self.fc[a2] = self.fc.get(a2, 0) + 1
-        name, extra = None, {}
+        name, extra, els = None, {}, []
         unicast1 = not int(a1[:2], 16) & 1
         if ftype == 0:
             kind = 'ap' if sub in (1, 3, 5, 8) else 'client' if sub in (0, 2, 4) else 'device'
@@ -372,6 +376,16 @@ class Watch:
             kind = 'ap' if fromds else 'client' if tods else 'device'
             if tods and not fromds and unicast1 and a1 != a2 and self.bsent.get(a2) != a1:
                 self.bsent[a2] = extra['b'] = a1         # the access point it talks to
+        # pwngrid hard-codes the address it sends its beacons FROM, so the signature is a2 itself rather than
+        # anything inside the frame - which is also why nothing in the scan path can see it (a beacon's BSSID
+        # is address three, and pwngrid puts a rotating session id there). Only the name is set: filling in
+        # `extra` would make every pwnagotchi frame bypass the once-a-second limit below, and they are
+        # frequent. See devsigs.read_frame for the source and for why one row covers all of them.
+        if DS is not None:
+            pg = DS.read_frame(a2, els)
+            if pg:
+                name = pg['label']
+
         if not extra and now - self.dlast.get(a2, 0) < 1.0:
             return                                       # once a second per device is plenty
         if len(self.dlast) > 5000:

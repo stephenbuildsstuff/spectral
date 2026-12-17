@@ -199,7 +199,11 @@ def main(argv):
     ap.add_argument('--gap', type=float, default=SHOT_GAP, help='seconds between attempts (shot mode)')
     ap.add_argument('--chars', default='',
                     help='a comma-separated few characteristics to try in the one connection (shot mode, '
-                         'at most %d)' % MAX_CHARS)
+                         'at most %d). For an AirTag the documented pair is fmtag.AIRTAG_CHAR_CANDIDATES: '
+                         '%s - 9001 first because the one third-party implementation we can read writes '
+                         'there, 9003 second because that is the one we measured. There is no default: a '
+                         'write needs the characteristic named.'
+                         % (MAX_CHARS, ','.join(F.AIRTAG_CHAR_CANDIDATES)))
     a = ap.parse_args(argv)
     gatt = F.DbusGatt()
     gatt.start()

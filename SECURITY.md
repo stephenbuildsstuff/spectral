@@ -24,8 +24,12 @@ root-owned folder without following links, accepts only plain network names, and
 folder or its own run folder. Its `save` copies the newest handshake capture from its run folder into the job
 vault's `sniff` folder and nowhere else: the folder must be reached with no link on the way and belong to a user
 other than root, the copy is created new (never through a link) and handed to that user through the open file.
-It keeps each run's tool output root-only in `/var/log/digitalis/wifi-audit-runs` (the newest 30). The helpers
-still give the desktop user the radio and capture powers they exist for.
+It keeps each run's tool output root-only in `/var/log/digitalis/wifi-audit-runs` (the newest 30). It runs the tools
+in the capture folder, so Wifite's own handshakes stay there too; it does not start a capture, and stops one early,
+when the capture folder, its run folder, `/tmp` or the computer's free memory falls under a floor; and it hands the
+captures a run made in the job vault to the vault's user afterwards: only root's files from that run with a single
+name, opened without following links, through the folder it already holds open. The helpers still give the
+desktop user the radio and capture powers they exist for.
 
 **The job vault.** Spectral can open and close the job vault (`digi-jobvault`, not part of this repository). The
 passphrase is typed on the kit's own screen in a box that hides it, sent to `sudo -n digi-jobvault open --stdin`

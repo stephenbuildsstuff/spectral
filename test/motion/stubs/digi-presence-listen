@@ -4,7 +4,7 @@
 (each hops between 3 channels a few dB apart) and one Find My tag; walk or far in the scene file shakes some of them."""
 import json, random, select, sys, time
 random.seed(7)
-SCENE = '/tmp/claude-test/scene'
+SCENE = '/tmp/spectral-test/scene'
 devs = [('aa:bb:cc:00:00:%02x' % i, random.uniform(-80, -55), [random.uniform(-3, 3) for _ in range(3)]) for i in range(12)]
 def out(o):
     sys.stdout.write(json.dumps(o, separators=(',', ':')) + '\n'); sys.stdout.flush()

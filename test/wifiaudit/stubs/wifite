@@ -1,6 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# cloud test stand-in for wifite: records argv, writes a little, sleeps so 'stop' has something to kill. No radio touched.
-echo "$(date +%s) wifite $*" >> "${DIGI_WA_RUN:-/tmp}/stub.log"
-[ "wifite" = airodump-ng ] && : > "${DIGI_WA_RUN:-/tmp}/handshake-01.cap" 2>/dev/null
+# cloud test stand-in for wifite: records argv and its working folder, sleeps so 'stop' has something to kill.
+# DIGI_WA_STUB_HS=1: like Wifite, it leaves a handshake in hs/ of its working folder (and says so). No radio touched.
+echo "$(date +%s) wifite $* (in $(pwd))" >> "${DIGI_WA_RUN:-/tmp}/stub.log"
+if [ -n "${DIGI_WA_STUB_HS:-}" ]; then
+    mkdir -p hs && head -c 4096 /dev/zero > hs/handshake_HarbourLights_02-1A-2B-3C-4D-5E_2026-12-12T19-00-00.cap
+    echo "[+] Handshake captured"
+fi
 sleep 30

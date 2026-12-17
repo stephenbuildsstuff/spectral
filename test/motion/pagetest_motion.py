@@ -6,7 +6,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 import json, subprocess, time
 from playwright.sync_api import sync_playwright
 SHOT = (REPO + '/test/motion/shots/')
-SCENE = '/tmp/claude-test/scene'
+SCENE = '/tmp/spectral-test/scene'
 CHECK = """() => {
   const out = [];
   for (const el of document.querySelectorAll('.view.on *')) {

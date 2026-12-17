@@ -1,3 +1,41 @@
+spectral (0.3.0) unstable; urgency=medium
+
+  * Spectral's own window (native/): a Qt Quick program drawn for the
+    uConsole's panel and driven by the D-pad, in place of the page shown in
+    a browser on the kit's own screen. Same page server behind it; the page
+    itself stays for Web Access on a phone or laptop. Three themes, as the
+    page has: Orbiter, Cyber and Terminal. ALPHA.
+  * The weather watch: weather and emergency alerts (SAME) read off the
+    receiver's sound while it is on a NOAA Weather Radio channel. Warnings,
+    watches, evacuations and the weekly test, with their county codes, station
+    and end time; three bursts compared as the rule intends. The alerts and
+    the watch's on/off survive a restart. Receive only. Actions wx_on and
+    wx_off, and "wx" in the state, for the page and for Deckhand's SITREP.
+  * The receiver ignores a repeated request for the sound stream it already
+    sends, so a consumer may ask again without a gap in the sound.
+  * The Orbiter theme: the purple grid floor is gone; the starfield stays.
+  * The weather watch no longer decodes the receiver's sound while the
+    receiver is somewhere other than a weather channel (it cost an eighth of
+    one of the kit's processors whenever the receiver was on), and gathers
+    the sound into fifths of a second before decoding it.
+
+ -- Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>  Sun, 13 Dec 2026 10:20:53 +0000
+
+spectral (0.2.1) UNRELEASED; urgency=medium
+
+  * Wi-Fi audit: with the job vault open, a capture always goes to the vault's
+    sniff folder, made when the vault never held one (on a freshly opened vault
+    it used to fall back to /run, and filled it). With the vault shut it stays
+    in memory, as before, and the page says where captures go.
+  * A run does not start, and stops early, when its capture folder, its run
+    folder, /tmp or the free memory falls under a floor (10%, at least 64 MB
+    and at most 1 GB; memory: 10%, at least 256 MB); the result says so.
+  * The tools run in the capture folder, so Wifite's own handshakes land with
+    the others (they went to the desktop user's home folder), and Save capture
+    finds them. Captures made in the vault become the vault user's, 0600.
+
+ -- Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>  Sat, 12 Dec 2026 19:25:21 +0000
+
 spectral (0.2.0) unstable; urgency=medium
 
   * The Orbiter theme is the default: a starfield and a synthwave floor, glass
@@ -27,4 +65,4 @@ spectral (0.1.0) unstable; urgency=medium
     apt repository (stephenbuildsstuff.github.io/spectral), so later versions
     come with apt upgrade.
 
- -- Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>  Wed, 09 Dec 2026 07:00:00 +0000
+ -- Stephen Paul <1123660+stephenbuildsstuff@users.noreply.github.com>  Wed, 17 Dec 2026 07:00:00 +0000

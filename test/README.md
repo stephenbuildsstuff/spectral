@@ -30,6 +30,7 @@ A test that needs something this computer lacks prints `SKIP` and the reason, an
 | `TETRA_KIT` (a tetra-kit source tree), osmo-tetra | the cross-checks in `tetra/test_tetra.py` |
 | `RIG` (an OP25 build: `src/op25/gr-op25_repeater/apps`, `py`, `work`) | `dmr/run_op25.py`, `dmr/setup_dv.sh`, `dmr/all.sh` |
 | `SPECTRAL_PSDB` (a site list built by `fcc/build_psdb.py`, covering Texas) | the licence-list part of `dmr/test_dv_kit.py` |
+| root (it mounts a small memory filesystem and hands files to another user) | `wifiaudit/test_room.py` |
 
 ## Page tests and the made-up kit
 

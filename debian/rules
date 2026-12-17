@@ -44,5 +44,7 @@ override_dh_python3:
 
 override_dh_installsystemd:
 	dh_installsystemd --name=digi-phone-web
-	dh_installsystemd --name=digi-phone-link --no-enable --no-start
-	dh_installsystemd --name=digi-tz-gps --no-enable --no-start
+	# off unless the owner turns them on; an upgrade must not stop one that runs (0.3.0's first build did): the
+	# postinst restarts the running ones itself
+	dh_installsystemd --name=digi-phone-link --no-enable --no-start --no-stop-on-upgrade
+	dh_installsystemd --name=digi-tz-gps --no-enable --no-start --no-stop-on-upgrade

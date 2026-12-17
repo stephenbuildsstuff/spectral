@@ -76,6 +76,24 @@ try:                                     # Morse read off the receiver's own sou
     import cwrx
 except Exception:
     cwrx = None
+try:                                     # weather and emergency alerts (SAME) read off the receiver's sound
+    import samerx
+except Exception:
+    samerx = None
+try:                                     # FT8, FT4 and WSPR off that same sound, decoded by jt9 and wsprd
+    import hfdata
+except Exception:
+    hfdata = None
+try:                                     # HD Radio (NRSC-5) off an FM station, decoded by nrsc5
+    import hdradio
+    import datvrx
+except Exception:
+    hdradio = None
+    datvrx = None
+try:                                     # maritime DSC on VHF channel 70, off the receiver's sound
+    import dscrx
+except Exception:
+    dscrx = None
 try:                                     # transmit frames for named devices, built from published protocols
     import brands as brandlib
 except Exception:
@@ -148,6 +166,10 @@ try:                                     # is a tracker following you: how long,
     import tagwatch as twlib
 except Exception:
     twlib = None
+try:                                     # particular devices from a registered service UUID or address block
+    import devsigs as dslib
+except Exception:
+    dslib = None
 try:                                     # the bearing from a VOR beacon, off the receiver's AM sound
     import vorrx
 except Exception:
@@ -200,6 +222,10 @@ CSI_TOOL = digiconf.sbin('digi-csi')                # Wi-Fi sensing for the rada
 FLOCK_TOOL = digiconf.sbin('digi-flock')            # the radar's Flock probe watch (flockwatch.py), listen only
 MESHCORE_APP = ['/opt/digitalis/meshcore/venv/bin/python', '-m', 'meshcore_console.main']
 AIOV2_CTL = shutil.which('aiov2_ctl') or '/usr/local/bin/aiov2_ctl'   # HackerGadgets' board control (its own install)
+# raspi-utils' pinctrl, which reads the board's power rails. Looked up the same way, and for the same reason: it
+# installs into /usr/local/bin, so a server started without that on its PATH finds nothing - and the only sign is
+# every rail reading "unknown", with no error anywhere. (Which is exactly what happened, 15 Dec 2026.)
+PINCTRL = shutil.which('pinctrl') or '/usr/local/bin/pinctrl'
 
 
 def on_wayland():
@@ -240,7 +266,7 @@ RAILS = {'GPS': 27, 'LORA': 16, 'SDR': 7, 'USB': 23}
 LCMDS = {'band', 'step', 'index', 'scan', 'sql', 'vol', 'gain', 'lock', 'unlock_all', 'tune', 'nudge', 'snap',
          'next', 'go', 'set', 'adj', 'rec', 'remote', 'stream', 'devs'}
 RX_KEYS = {'mode', 'bw', 'sql', 'vol', 'gain', 'agc', 'deemph', 'stereo', 'tone', 'pitch', 'step', 'zoom', 'rate', 'ppm',
-           'bias', 'dcblock', 'fft', 'fps', 'avg', 'hang', 'wfmin', 'wfmax', 'recskip', 'dev', 'amp', 'rds'}
+           'bias', 'dcblock', 'fft', 'fps', 'avg', 'hang', 'wfmin', 'wfmax', 'recskip', 'dev', 'amp', 'rds', 'engine'}
 RECDIR = os.path.join(os.path.expanduser('~'), 'Recordings', 'Radio')     # the receiver's recordings (this kit only)
 REC_NAME = re.compile(r'[0-9A-Za-z_.-]{5,120}\.wav')
 FAV_OPS = {'add', 'rename', 'delete', 'move', 'move_to', 'set', 'group_new', 'group_rename', 'group_delete', 'group_move',
@@ -257,6 +283,28 @@ TS_TOOL = digiconf.helper('digi-tailscale')            # Settings > Web Access: 
 AW_TOOL = digiconf.helper('digi-artex-window')         # Settings: ARTEX's window; not part of Spectral
 DRIVE_TOOL = digiconf.helper('digi-spectral-drive', 'bin')   # the drive window; not part of Spectral
 VAULT_DIR = os.path.join(digiconf.user_home(), 'job')  # the job vault, mounted by digi-jobvault while it is open
+WA_MEMORY = '/run/digi-wifi-audit'     # the Wi-Fi audit runner's own folder, in memory: captures made with the vault shut
+
+
+def job_vault_open():
+    return os.path.ismount(VAULT_DIR) and os.access(VAULT_DIR, os.W_OK)    # as netscan.vault_state
+
+
+def capture_dir(vault_open):
+    """Where a Wi-Fi audit run writes its captures, and the words for it. While the job vault is open: its sniff
+    folder, made here when the vault never held a capture (11 Dec 2026: a run on a freshly opened vault fell back to
+    memory and filled /run). Otherwise memory, gone at power off unless Save capture puts one in the vault; the runner
+    stops a run before memory runs short."""
+    if vault_open:
+        d = os.path.join(VAULT_DIR, 'sniff')
+        try:
+            os.makedirs(d, mode=0o700, exist_ok=True)
+            if os.path.isdir(d) and not os.path.islink(d):
+                return d, 'captures go to the job vault'
+        except OSError:
+            pass
+        return WA_MEMORY, "captures stay in memory: the job vault's sniff folder could not be made"
+    return WA_MEMORY, 'captures stay in memory until you Save capture'
 
 
 AI_DRIVE = '/run/digitalis/ai-drive'       # digi-spectral-drive: Claude is operating Spectral while its owner watches
@@ -726,7 +774,7 @@ class Kit:
             d['temp_c'] = None
         rails = {}
         for name, pin in RAILS.items():
-            o = out_of(['pinctrl', 'get', str(pin)], 3)
+            o = out_of([PINCTRL, 'get', str(pin)], 3)
             rails[name] = None if not o else ('| hi' in o or ' hi ' in o or o.rstrip().endswith(' hi'))
         d['rails'] = rails
         gps = None
@@ -1307,6 +1355,37 @@ def tracker_of(d):
     return None
 
 
+def device_of(d, address=''):
+    """What a radar device's advertisement says it IS, or None. Beside tracker_of, not inside it.
+
+    Two reasons it is separate. tracker_of answers "is this following me", which is the question the screen
+    leads with and the one with a measured answer behind it; this answers "what make of thing is it", which
+    is a weaker claim - a registered UUID names a COMPANY, and the product is an inference from it. Keeping
+    them apart stops the second being read with the confidence of the first.
+
+    It also runs here rather than in the listener on purpose. digi-presence-listen runs as root, imports
+    nothing but the standard library, and prints the whole advertisement as hex; adding a signature table to
+    it would put more code in a privileged process for no gain, when the hex it already sends says the same
+    thing. Nothing extra is received and nothing is transmitted - this reads what was kept.
+    """
+    if dslib is None or d.get('k') == 'wifi':
+        return None
+    name, addr = d.get('n') or '', address or d.get('a') or ''
+    if radardetail is not None:
+        for ad in d.get('ads') or ():
+            try:
+                r = dslib.read_advert(radardetail.fields(bytes.fromhex(ad[0])), name, addr)
+            except (ValueError, TypeError, IndexError):
+                continue
+            if r:
+                return r
+    # An address block needs no advertisement at all, so a device heard before any was kept still resolves.
+    try:
+        return dslib.read_advert([], name, addr)
+    except (ValueError, TypeError, IndexError):
+        return None
+
+
 def _ads_of(d):
     """The device's last advertisement as (ad type, bytes) pairs, for the fmtag readers."""
     if radardetail is None:
@@ -1519,6 +1598,12 @@ class Radar:
                         mk, how, sure = radardetail.ap_maker(a, (), len(ss) - 1, '', fixed_sibling(a, ss))
                         if mk:
                             e['h'] = short_maker(mk) + ('' if sure else '?')
+                dv = device_of(d, a)
+                if dv:
+                    # 'cert' is carried through to the screen on purpose: a registered UUID names the company
+                    # and a guess names nothing, and the row has to be able to say which it is holding.
+                    e['dev'] = {'kind': dv['kind'], 'label': dv['label'], 'by': dv.get('member', ''),
+                                'cert': dv['certainty'], 'why': dv['why']}
                 tr = tracker_of(d)
                 if tr:
                     e['tag'] = {'st': tr['state'], 'sep': tr.get('separated'), 'proto': tr['proto'],
@@ -2625,6 +2710,11 @@ class SoundTap:
     def live(self):
         return self.sock is not None and time.time() - self.last < 3.0
 
+    def nudge(self):
+        """Ask the receiver for its sound again: one that was started after the first ask does not know."""
+        if self.sock is not None:
+            self.lsend({'cmd': 'stream', 'dest': '127.0.0.1:%d' % self.port})
+
 
 class MorseRx:
     """The Morse decoder, reading the receiver's sound through the tap (Mayhem's Morse RX).
@@ -2692,6 +2782,505 @@ class MorseRx:
         st = dict(d.state(), on=True, fixed=self.tone is not None, stream=self.tap.live(),
                   since=round(time.time() - self.started, 1))
         return st
+
+
+class HfData:
+    """FT8, FT4 and WSPR off the receiver's sound, decoded by WSJT-X's own jt9 and wsprd (see share/hfdata.py).
+
+    The same shape as MorseRx and WeatherWatch above, and for the same reason: it reads the ONE sound tap
+    rather than opening a radio, so the operator can still listen to the band while it decodes. That is the
+    whole point of it existing - `Listen -> Apps` already launches WSJT-X, which works and takes the radio.
+
+    A mode change rebuilds the decoder, because the slot length is the mode. Receive only: hfdata has no
+    transmit path and this adds none.
+    """
+
+    def __init__(self, tap, where=None):
+        self.tap = tap
+        self.where = where or (lambda: None)           # what the receiver is tuned to, MHz
+        self.lock = threading.Lock()
+        self.dec = None
+        self.mode = hfdata.DEFAULT_MODE if hfdata else 'ft8'
+        self.started = 0.0
+
+    def on(self, mode=None):
+        if hfdata is None:
+            return False, 'hfdata.py is not on this kit (it needs numpy)'
+        mode = str(mode or self.mode).lower()
+        if mode not in hfdata.MODES:
+            return False, 'no such mode: %s' % mode
+        missing = hfdata.which(hfdata.MODES[mode]['argv'][0])
+        if missing is None:
+            return False, '%s is not installed - it comes with wsjt-x' % hfdata.MODES[mode]['argv'][0]
+        with self.lock:
+            self.mode = mode
+            self.dec = hfdata.Decoder(mode, where=self.where)
+            self.started = time.time()
+        if not self.tap.add('hf', self._feed):
+            with self.lock:
+                self.dec = None
+            return False, 'the sound could not be read (port %d busy?)' % self.tap.port
+        return True, 'decoding %s from the receiver-s sound' % hfdata.MODES[mode]['name']
+
+    def off(self):
+        self.tap.remove('hf')
+        with self.lock:
+            self.dec = None
+        return True, 'HF data decoding off'
+
+    def _feed(self, pkt):
+        with self.lock:
+            d = self.dec
+        if d is not None:
+            d.feed(pkt)
+
+    def state(self, mhz=None, rx_mode=None):
+        with self.lock:
+            d, mode, started = self.dec, self.mode, self.started
+        have = hfdata is not None
+        out = {'have': have, 'on': d is not None, 'mode': mode,
+               'modes': hfdata.modes() if have else [],
+               'hearing': d is not None and self.tap.live(),
+               'since': round(time.time() - started, 1) if d is not None else None,
+               'why_not': hfdata.why_not(mode, mhz, rx_mode) if have else 'hfdata.py is not on this kit'}
+        if d is not None:
+            out.update(d.state(mhz))
+        return out
+
+
+DSC_VHF = 156.525                        # ITU-R M.493 channel 70, the VHF DSC calling channel
+
+
+class DscWatch:
+    """Maritime DSC on channel 70, read off the receiver's sound (see share/dscrx.py).
+
+    The same shape as MorseRx and WeatherWatch: it reads the ONE sound tap and takes nothing away, so the
+    operator can listen to channel 70 while it decodes. Like the weather watch it is advisory about the
+    frequency rather than gated on it - being tuned somewhere else is a thing to SAY, not a reason to refuse,
+    which is the lesson the owner-nearby gate taught on the tracker beep.
+    """
+
+    def __init__(self, tap, where=None):
+        self.tap = tap
+        self.where = where or (lambda: None)
+        self.lock = threading.Lock()
+        self.dec = None
+        self.started = 0.0
+        self.calls = []                                # every call heard this run, newest last
+
+    def on(self):
+        if dscrx is None:
+            return False, 'dscrx.py is not on this kit (it needs numpy)'
+        with self.lock:
+            try:
+                self.dec = dscrx.Decoder(on_call=self._call)
+            except RuntimeError as exc:
+                return False, str(exc)
+            self.started = time.time()
+        if not self.tap.add('dsc', self._feed):
+            with self.lock:
+                self.dec = None
+            return False, 'the sound could not be read (port %d busy?)' % self.tap.port
+        return True, 'watching channel 70 for DSC calls'
+
+    def off(self):
+        self.tap.remove('dsc')
+        with self.lock:
+            self.dec = None
+        return True, 'DSC watch off'
+
+    def _feed(self, pkt):
+        with self.lock:
+            d = self.dec
+        if d is not None:
+            d.feed(pkt)
+
+    def _call(self, call):
+        with self.lock:
+            self.calls.append(call)
+            self.calls = self.calls[-40:]
+
+    def state(self, mhz=None, rx_mode=None):
+        with self.lock:
+            d, calls, started = self.dec, list(self.calls), self.started
+        tuned = mhz is not None and abs(float(mhz) - DSC_VHF) < 0.005
+        why = None
+        if dscrx is None:
+            why = 'dscrx.py is not on this kit'
+        elif mhz is None:
+            why = 'the receiver is not running'
+        elif not tuned:
+            why = 'DSC calling is on channel 70, %.3f MHz: the receiver is on %.3f MHz' % (DSC_VHF, float(mhz))
+        elif rx_mode and rx_mode.lower() != 'nfm':
+            why = 'channel 70 is narrow FM: the receiver is in %s' % rx_mode.upper()
+        out = {'have': dscrx is not None, 'on': d is not None, 'channel': DSC_VHF, 'tuned': tuned,
+               'hearing': d is not None and self.tap.live(), 'why_not': why,
+               'since': round(time.time() - started, 1) if d is not None else None,
+               'distress': sum(1 for c in calls if c.get('distress')),
+               'calls': calls[-10:][::-1]}
+        if d is not None:
+            st = d.state()
+            out['level'] = st.get('level')
+            out['phased'] = st.get('phased')
+        return out
+
+
+HD_IQ_RATE = 1488375          # nrsc5 assumes exactly this and cannot be told another
+
+
+class HdRadio:
+    """HD Radio (NRSC-5) off an FM station, decoded by nrsc5 (see share/hdradio.py).
+
+    HD Radio lives in the RF either side of the analogue carrier, not in the sound, so unlike every other
+    decoder on this page it cannot work off the sound tap. There are two ways to give it what it needs and
+    this class prefers the first:
+
+    THE TEE. digirx writes the raw IQ it is already receiving to a FIFO (`digirx -I`), nrsc5 reads that, and
+    the receiver never lets go of the dongle. Analogue audio, RDS and the HD metadata all come off the same
+    samples at once. It costs two things, both arranged by digi-listen's `iqtee` command: the dongle runs at
+    1.488 MS/s because nrsc5 assumes that rate, and it sits dead on the station because nrsc5 wants the
+    carrier at DC, which puts the RTL's DC spike on the carrier -- measured at about 2 dB of audio level on
+    104.1, and nothing worse.
+
+    BORROWING, when the tee cannot be had -- the flowgraph is up, or it is not wide FM, or there is no
+    receiver running. nrsc5 opens the dongle itself and the radio goes quiet. Then this class remembers
+    where the receiver was and hands it back to the caller as `restore_to`, because a borrowed radio that is
+    not returned is job 266's lesson.
+    """
+
+    IQ_NAME = 'hd-iq.fifo'
+
+    def __init__(self, where=None, tee=None, iq_path=None):
+        self.where = where or (lambda: None)
+        self.tee = tee                                 # tee(path, on) -> (ok, why): asks the receiver to tee
+        self.iq_path = iq_path
+        self.lock = threading.Lock()
+        self.rdr = None
+        self.restore_to = None                         # (MHz, mode) the receiver was on, for putting it back
+
+    def on(self, mhz, mode='wfm', program=None, borrow=None):
+        """Start, preferring the tee. `borrow` is called only if the tee cannot be had, and is what gives the
+        dongle up; it returns True when the radio has been freed."""
+        if hdradio is None:
+            return False, 'hdradio.py is not on this kit'
+        with self.lock:
+            if self.rdr is not None:
+                return False, 'HD Radio is already running'
+
+            if self.tee is not None and self.iq_path:
+                r = hdradio.Reader(mhz, program=int(program or 0), iq=self.iq_path)
+                # ORDER, and it is not a detail. Three steps, and nrsc5 goes in the middle:
+                #
+                #   1. open the read end, because the receiver's write-open is non-blocking and fails
+                #      outright if nobody is reading yet;
+                #   2. START NRSC5, so something is draining the FIFO before anything fills it;
+                #   3. only then tell the receiver to tee.
+                #
+                # Starting nrsc5 last looked harmless and was not: confirming the tee means polling the
+                # receiver's state file for up to six seconds, and through all of it digirx was writing
+                # 2.84 MB/s into a pipe with no reader. The tee drops rather than stalls, so that is
+                # seconds of holes, and nrsc5 then never found sync -- measured as 30% of the samples gone
+                # in steady state while nrsc5 sat idle enough to manage 3.2x real time on a file.
+                # nrsc5 simply blocks on the empty FIFO until the receiver arrives, which is what wanted.
+                ok, why = r.open_fifo()
+                if ok:
+                    ok, why = r.start()
+                if ok:
+                    ok, why = self.tee(self.iq_path, True, HD_IQ_RATE)
+                    if ok:
+                        self.rdr = r
+                        self.restore_to = None         # nothing was taken, so there is nothing to give back
+                        return True, 'reading HD Radio on %.1f MHz from the receiver\'s own IQ' % float(mhz)
+                    r.stop()                           # the receiver would not feed it; do not leave it running
+                r.close_fifo()
+                self.tee(self.iq_path, False, None)
+                tee_why = why or 'the receiver could not feed it'
+
+            if borrow is not None and not borrow():
+                return False, (tee_why if self.tee is not None and self.iq_path
+                               else 'the radio could not be freed')
+            r = hdradio.Reader(mhz, program=int(program or 0))
+            ok, msg = r.start()
+            if not ok:
+                return False, msg
+            self.rdr = r
+            self.restore_to = (float(mhz), str(mode or 'wfm'))
+            if self.tee is not None and self.iq_path:
+                msg += ' (nrsc5 took the dongle: %s)' % tee_why
+        return True, msg
+
+    def off(self):
+        with self.lock:
+            r, self.rdr = self.rdr, None
+        if r is None:
+            return True, 'HD Radio was not running'
+        ok, msg = r.stop()
+        # Stop teeing after the reader is gone, so the receiver's rate and centre go back in that order and
+        # never while something is still reading.
+        if r.iq and self.tee is not None:
+            self.tee(r.iq, False, None)
+        return ok, msg
+
+    def state(self, mhz=None):
+        with self.lock:
+            r = self.rdr
+        have = hdradio is not None and hdradio.which() is not None
+        out = {'have': have, 'on': r is not None,
+               'why_not': hdradio.why_not(mhz) if hdradio is not None else 'hdradio.py is not on this kit',
+               'back_to': list(self.restore_to) if self.restore_to else None}
+        if r is not None:
+            out.update(r.state())
+            out['on'] = True                           # the reader's own 'on' is whether the process is alive
+        return out
+
+
+class Datv:
+    """Digital amateur television, DVB-S and DVB-S2, off the receiver's own IQ (see share/datvrx.py).
+
+    The same tee HD Radio uses, and never the borrow-and-return fallback: there is no point taking the
+    dongle for DATV, because unlike nrsc5 datvrx cannot open one itself. It reads a pipe or nothing.
+
+    Easier on the receiver than HD Radio is, in two ways. datvrx resamples, so the rate the user chose
+    stays; and the tee is raw IQ taken before any demodulation, so the WATERFALL KEEPS WORKING while a
+    signal is being decoded -- which is what a person actually wants while aiming an antenna at a repeater.
+
+    Receive only. Nothing here keys a transmitter.
+    """
+
+    IQ_NAME = 'datv-iq.fifo'
+    TS_NAME = 'datv.ts'
+    STILLS_NAME = 'datv-stills'
+
+    def __init__(self, where=None, tee=None, iq_path=None, ts_path=None,
+                 stills_dir=None):
+        self.where = where or (lambda: None)
+        self.tee = tee
+        self.iq_path = iq_path
+        self.ts_path = ts_path
+        self.stills_dir = stills_dir
+        self.lock = threading.Lock()
+        self.rdr = None
+        self.last = {}                                 # what was asked for, for the screen
+
+    def on(self, symrate, standard='dvb-s2', fec='3/4', rate=None, rolloff=0.35):
+        if datvrx is None:
+            return False, 'datvrx.py is not on this kit'
+        if self.tee is None or not self.iq_path:
+            return False, 'there is no IQ feed to read'
+        with self.lock:
+            if self.rdr is not None:
+                return False, 'DATV is already running'
+            r = datvrx.Reader(symrate, standard=standard, fec=fec, iq=self.iq_path,
+                              ts_path=self.ts_path, input_rate=rate, rolloff=rolloff,
+                              stills_dir=self.stills_dir)
+            # Same order as HD Radio and for the same reason: open the read end,
+            # start the decoder, and only then tell the receiver to feed it.
+            ok, why = r.open_fifo()
+            if ok:
+                ok, why = r.start()
+            if not ok:
+                r.close_fifo()
+                return False, why
+            # No rate is passed: datvrx resamples, so the user keeps theirs.
+            teed, tee_why = self.tee(self.iq_path, True, None)
+            if not teed:
+                r.stop()
+                return False, tee_why
+            self.rdr = r
+            self.last = {'symrate': float(symrate), 'standard': standard, 'fec': fec}
+        return True, why
+
+    def off(self):
+        with self.lock:
+            r, self.rdr = self.rdr, None
+        if r is None:
+            return True, 'DATV was not running'
+        ok, msg = r.stop()
+        if self.tee is not None:
+            self.tee(self.iq_path, False, None)
+        return ok, msg
+
+    def watch(self, on=True):
+        """Put the picture on the screen in motion, or take it away again.
+
+        Separate from on/off on purpose: the decode is the useful thing and runs
+        without anyone watching, and the player takes the whole screen. Closing
+        the player's own window does the same as asking here, so this can find
+        it already gone, which is not a fault.
+        """
+        with self.lock:
+            r = self.rdr
+        if r is None:
+            return False, 'start DATV first: there is nothing to play'
+        return r.play() if on else r.unplay()
+
+    def state(self, rate=None):
+        with self.lock:
+            r = self.rdr
+        have = datvrx is not None and datvrx.which() is not None
+        out = {'have': have, 'on': r is not None, 'asked': dict(self.last),
+               'standards': list(datvrx.STANDARDS) if datvrx else [],
+               'fecs': list(datvrx.FECS) if datvrx else [],
+               'why_not': (datvrx.why_not(self.last.get('symrate'), rate)
+                           if datvrx and self.last.get('symrate') else
+                           (None if have else 'datvrx is not installed'))}
+        if r is not None:
+            out.update(r.state())
+            out['on'] = True
+        return out
+
+
+WX_FILE = os.path.expanduser('~/.local/state/digi-radio/wx-alerts.json')   # the alerts heard, and whether to watch
+WX_BAND = (162.39, 162.56)                # NOAA Weather Radio's seven channels, MHz
+
+
+class WeatherWatch:
+    """The weather watch: alerts (SAME) read off the receiver's sound while it sits on a weather channel.
+
+    A consumer of the sound tap like the Morse decoder, so it takes no radio of its own: it hears what the
+    receiver is tuned to, and says so when that is not a weather channel. The alerts it heard (the header's own
+    words: what, which county codes, until when, which station) are kept in a small file so they survive a
+    restart, as is whether the watch is on. Receive only.
+
+    `where` says what the receiver is on now (MHz, or None when it is not running). With it the watch decodes the
+    sound only while that is a weather channel: off the band no alert can be heard, and decoding the sound
+    anyway cost an eighth of one of the kit's processors for as long as the receiver played anything at all
+    (measured 13 Dec 2026). The tap itself is kept: taking and dropping it would rebuild the receiver's
+    flowgraph, a gap in the sound, at every tune across the band's edge. Without `where` it always decodes.
+    """
+
+    BLOCK = 19200                                          # bytes handed to the decoder at once: 0.2 s of sound
+
+    def __init__(self, tap, path=None, where=None):
+        self.tap, self.path, self.where = tap, path or WX_FILE, where
+        self.lock = threading.Lock()
+        self.dec = None
+        self.band = True                                   # the receiver is on a weather channel (as last looked)
+        self.buf = bytearray()
+        self.alerts, self.want = [], False
+        self.since = 0.0
+        self.opened = 0.0                                  # when the squelch was last open on a weather channel
+        self.open_from = 0.0
+        self.note = ''                                     # what the search for a station found
+        try:
+            d = json.load(open(self.path, encoding='utf-8'))
+            self.alerts = [a for a in d.get('alerts', []) if isinstance(a, dict) and a.get('expires')][-20:]
+            self.want = bool(d.get('watch'))
+        except (OSError, ValueError, AttributeError):
+            pass
+        threading.Thread(target=self._keep, daemon=True).start()
+        if self.want:
+            self.on()
+
+    def _save(self):
+        try:
+            os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
+            fd = os.open(self.path + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump({'watch': self.want, 'alerts': self.alerts[-20:]}, f)
+            os.replace(self.path + '.tmp', self.path)
+        except OSError:
+            pass
+
+    def on(self):
+        if samerx is None:
+            return False, 'samerx.py is not on this kit (it needs numpy)'
+        with self.lock:
+            self.dec = samerx.Decoder(on_alert=self._alert)
+            self.since = time.time()
+            self.buf = bytearray()
+            self.band = self._on_band()
+        if not self.tap.add('wx', self._feed):
+            with self.lock:
+                self.dec = None
+            return False, 'the sound could not be read (port %d busy?)' % self.tap.port
+        self.want = True
+        self._save()
+        return True, 'watching for weather and emergency alerts'
+
+    def off(self):
+        self.tap.remove('wx')
+        with self.lock:
+            self.dec = None
+        self.want = False
+        self._save()
+        return True, 'weather watch off'
+
+    def _on_band(self):
+        """The receiver is on a weather channel (or nobody can say: then the sound is decoded regardless)."""
+        if self.where is None:
+            return True
+        try:
+            f = self.where()
+        except Exception:
+            return True
+        return f is not None and WX_BAND[0] <= f <= WX_BAND[1]
+
+    def _feed(self, pkt):
+        """Off the weather band the sound is dropped unread. On it: the receiver sends 65 small packets a second
+        and the decoder's cost is mostly per call, so they are gathered into fifths of a second first (an alert's
+        header lasts seconds and is sent three times)."""
+        if not self.band:
+            return
+        with self.lock:
+            d = self.dec
+            if d is None:
+                return
+            self.buf += pkt
+            if len(self.buf) < self.BLOCK:
+                return
+            block, self.buf = bytes(self.buf), bytearray()
+        d.feed(block)
+
+    def _alert(self, a):
+        with self.lock:
+            if not any(o.get('raw') == a['raw'] for o in self.alerts):
+                self.alerts.append(a)
+                del self.alerts[:-20]
+        self._save()
+
+    def _keep(self):
+        """Once a second: is the receiver on a weather channel? And while the watch is on and no sound comes, ask
+        the receiver again every few seconds."""
+        n = 0
+        while True:
+            time.sleep(1)
+            n += 1
+            self.tick(nudge=n % 5 == 0)
+
+    def tick(self, nudge=False):
+        if self.dec is None:
+            return
+        band = self._on_band()
+        if band != self.band:
+            with self.lock:                                # coming or going: half a burst from before means nothing
+                self.buf = bytearray()
+                if self.dec is not None:
+                    self.dec = samerx.Decoder(on_alert=self._alert)
+            self.band = band
+        if nudge and not self.tap.live():
+            self.tap.nudge()
+
+    def state(self, freq=None, is_open=False):
+        """For the page and for Deckhand. freq: what the receiver is on now (MHz), or None when it is not running;
+        is_open: its squelch is open (a station is there). "station" stays true for a minute after the last time."""
+        now = time.time()
+        tuned = freq is not None and WX_BAND[0] <= freq <= WX_BAND[1]
+        if tuned and is_open:                              # a retune opens the squelch for a moment: three seconds
+            self.open_from = self.open_from or now          # of it is a station
+            if now - self.open_from >= 3:
+                self.opened = now
+        else:
+            self.open_from = 0.0
+        with self.lock:
+            d, alerts = self.dec, list(self.alerts)
+        rank = {'warning': 0, 'watch': 1, 'statement': 2, 'other': 3, 'test': 4}
+        active = sorted((a for a in alerts if a.get('expires', 0) > now),
+                        key=lambda a: (rank.get(a.get('kind'), 3), -a.get('issued', 0)))
+        return {'have': samerx is not None, 'on': d is not None, 'hearing': d is not None and self.tap.live(),
+                'tuned': tuned, 'station': tuned and now - self.opened < 60, 'note': self.note,
+                'since': round(self.since) if d is not None else None,
+                'tone_at': d.tone_at if d is not None else None, 'active': active, 'recent': alerts[-10:][::-1]}
 
 
 class VorRx:
@@ -3078,6 +3667,60 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
         except (OSError, ValueError, AttributeError):
             m = None
         return m == 'listen' and listen_running()
+
+    def wx_freq():                      # what the receiver is on now, MHz (None: not listening)
+        if not listening():
+            return None
+        try:
+            f = json.load(open(os.path.join(rt, 'listen.json'))).get('freq')
+            return float(f) if f is not None else None
+        except (OSError, ValueError, TypeError, AttributeError):
+            return None
+
+    def wx_tuned():
+        f = wx_freq()
+        return f is not None and WX_BAND[0] <= f <= WX_BAND[1]
+
+    def wx_listen():                    # the receiver's own state file, or {}
+        try:
+            return json.load(open(os.path.join(rt, 'listen.json')))
+        except (OSError, ValueError):
+            return {}
+
+    def wx_find(g):
+        """The weather channel with a station: each of the list's channels for a few seconds, then the one whose
+        squelch opened with the most signal. Where none opens the receiver stays on the strongest, and says so."""
+        for _ in range(40):                              # the receiver may still be starting
+            if listening():
+                break
+            time.sleep(0.5)
+        else:
+            wx.note = 'the receiver did not start'
+            return wx.note
+        if wx_tuned() and wx_listen().get('open'):
+            wx.note = 'a station is on this channel'
+            return wx.note
+        n = len(g.get('items') or [])
+        best = None
+        for k in range(n):
+            if not lsend({'cmd': 'group', 'g': g, 'i': k}):
+                break
+            time.sleep(2.0)
+            got = []
+            for _ in range(4):
+                d = wx_listen()
+                if isinstance(d.get('level'), (int, float)) and isinstance(d.get('floor'), (int, float)):
+                    got.append((bool(d.get('open')), d['level'] - d['floor']))
+                time.sleep(0.35)
+            if got and (best is None or max(got) > best[0]):
+                best = (max(got), k)
+        if best is None:
+            wx.note = 'the receiver gave no readings'
+            return wx.note
+        lsend({'cmd': 'group', 'g': g, 'i': best[1]})
+        wx.note = ('the strongest station is on channel %d of %d' % (best[1] + 1, n)) if best[0][0] else \
+            'no station heard on any of the %d channels (antenna? indoors?)' % n
+        return wx.note
 
     fav = {'doc': None, 'mt': None}             # the favorites file, read again when it changes on disk
 
@@ -3535,8 +4178,38 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
     tap = SoundTap(lsend)                                   # the receiver's sound, read once and handed on
     audio = AudioHub(lsend, rt, tap)                        # receiver sound to a browser, on demand (Web Access)
     morse = MorseRx(tap)                                    # Morse read off that same sound (Mayhem's Morse RX)
+    wx = WeatherWatch(tap, where=wx_freq)                   # weather and emergency alerts off that same sound
     scope = AudioScope(tap)                                 # the sound as a shape (Time Sink and gfxEQ)
     vor = VorRx(tap)                                        # the bearing from a VOR beacon (Mayhem's VOR RX)
+    hf = HfData(tap, where=wx_freq)                         # FT8, FT4 and WSPR off that same sound, via jt9
+    def hd_tee(path, on, rate=None):
+        """Ask the receiver to tee its raw IQ to `path` (or stop). Returns (ok, why).
+
+        `rate` is for a reader that insists on one -- nrsc5 does, datvrx does not. Passing None leaves the
+        receiver at whatever rate the user chose.
+
+        digi-listen answers over a datagram socket with no reply, so this confirms by reading its state file
+        rather than by being told: `iq` in listen.json is the path it is teeing to. Waiting is necessary --
+        the SDR opens anew, which takes a moment, and digirx needs about that long to come up or not."""
+        if not lsend({'cmd': 'iqtee', 'path': path, 'on': bool(on), 'rate': rate}):
+            return False, 'the receiver is not listening'
+        want = path if on else None
+        for _ in range(30):                                  # up to 6 s: an SDR reopen plus digirx starting
+            time.sleep(0.2)
+            st = wx_listen()
+            if (st.get('iq') or None) == want:
+                return True, ('the receiver is feeding it' if on else 'the receiver has its band back')
+        st = wx_listen()
+        why = st.get('err') or st.get('msg') or 'the receiver did not take it up'
+        return False, str(why)[:90]
+
+    hd = HdRadio(where=wx_freq, tee=hd_tee,                  # HD Radio off an FM station, via nrsc5
+                 iq_path=os.path.join(rt, HdRadio.IQ_NAME))
+    datv = Datv(where=wx_freq, tee=hd_tee,                  # digital TV off the same IQ feed, via datvrx
+                iq_path=os.path.join(rt, Datv.IQ_NAME),
+                ts_path=os.path.join(rt, Datv.TS_NAME),
+                stills_dir=os.path.join(rt, Datv.STILLS_NAME))
+    dsc = DscWatch(tap, where=wx_freq)                      # maritime DSC on channel 70, off that same sound
 
     def radio(*args):
         busy['p'] = spawn([digi_radio] + [str(a) for a in args], env, os.path.join(rt, 'hub-%s.log' % args[0]))
@@ -3704,6 +4377,78 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             if not listening():
                 return False, 'start the receiver first: this reads its sound'
             return scope.on()
+        if what in ('dsc_on', 'dsc_off'):                 # maritime DSC read off the receiver's sound
+            if what == 'dsc_off':
+                return dsc.off()
+            if not listening():
+                return False, 'start the receiver first: this reads its sound'
+            ok, msg = dsc.on()
+            if ok and a.get('tune', True) and not (wx_freq() and abs(wx_freq() - DSC_VHF) < 0.005):
+                radio('listen', 'tune', '%.5f' % DSC_VHF, 'nfm')   # channel 70, where the calling happens
+            return ok, msg
+        if what in ('hd_on', 'hd_off'):                   # HD Radio: off the receiver's IQ, or by borrowing it
+            if what == 'hd_off':
+                ok, msg = hd.off()
+                back = hd.restore_to                      # set only when the dongle was actually taken
+                if back:                                  # put the receiver back where it was, as promised
+                    radio('listen', 'tune', '%.5f' % back[0], back[1])
+                return ok, msg + (' - receiver back on %.1f MHz' % back[0] if back else '')
+            f = wx_freq()
+            if f is None:
+                return False, 'start the receiver on an FM station first'
+            if not hdradio or not hdradio.in_band(f):
+                return False, 'HD Radio is on the FM broadcast band: the receiver is on %.3f MHz' % f
+            mode = (wx_listen().get('mode') or 'wfm')
+
+            def borrow():
+                # Only reached when the tee could not be had. Four seconds is what it took by hand on the
+                # kit for the dongle to actually come free; less and nrsc5 finds it still held.
+                radio('quiet')
+                time.sleep(4)
+                return True
+
+            return hd.on(f, mode, a.get('program'), borrow=borrow)
+        if what in ('datv_on', 'datv_off'):               # digital TV off the receiver's own IQ
+            if what == 'datv_off':
+                return datv.off()
+            if not listening():
+                return False, 'start the receiver on the signal first: this reads its IQ'
+            st = wx_listen()
+            rate = st.get('rate')
+            try:
+                sym = float(a.get('symrate') or datv.last.get('symrate') or 0)
+            except (TypeError, ValueError):
+                sym = 0.0
+            if sym <= 0:
+                return False, 'choose a symbol rate: DATV does not announce one'
+            if rate and sym * 2 > float(rate):
+                # Said with both numbers, because the fix is to raise the
+                # receiver's rate and the person needs to know how far.
+                return False, ('%s needs the receiver sampling at %s or more, and it is at %s'
+                               % (datvrx.fmt_sym(sym), datvrx.fmt_sym(sym * 2),
+                                  datvrx.fmt_sym(rate)) if datvrx else 'the receiver samples too slowly')
+            return datv.on(sym, a.get('standard') or 'dvb-s2',
+                           a.get('fec') or '3/4', rate, a.get('rolloff') or 0.35)
+        if what in ('datv_watch_on', 'datv_watch_off'):    # the picture in motion, in mpv's own window
+            return datv.watch(what == 'datv_watch_on')
+        if what in ('hf_on', 'hf_off'):                   # FT8 / FT4 / WSPR read off the receiver's sound
+            if what == 'hf_off':
+                return hf.off()
+            if not listening():
+                return False, 'start the receiver first: this reads its sound'
+            return hf.on(a.get('mode'))
+        if what in ('wx_on', 'wx_off'):                   # the weather watch: alerts read off the receiver's sound
+            if what == 'wx_off':
+                return wx.off()
+            ok, msg = wx.on()
+            if ok and a.get('tune', True):
+                g = rx_group('noaa')
+                if g is not None:
+                    if not wx_tuned() and not (listening() and lsend({'cmd': 'group', 'g': g, 'i': None})):
+                        radio('listen', 'group', g['id'], 0)
+                    background(lambda: wx_find(g), 'Weather watch')
+                    msg += '; looking for the strongest NOAA weather channel'
+            return ok, msg
         if what in ('cw_on', 'cw_off', 'cw_clear'):      # Morse read off the receiver's sound
             if cwrx is None:
                 return False, 'cwrx.py is not on this kit'
@@ -4976,7 +5721,7 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
         return None
 
     def vault_is_open():
-        return os.path.ismount(VAULT_DIR) and os.access(VAULT_DIR, os.W_OK)    # as netscan.vault_state
+        return job_vault_open()
 
     def vault_open(pw):
         """Open the job vault with the passphrase typed on the kit's own screen: to the vault tool on its stdin, one
@@ -5070,8 +5815,7 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                 if type(channel) is not int or not (1 <= channel <= 14 or 32 <= channel <= 177):
                     return False, 'bad channel'
                 ch = channel
-            vault = os.path.join(digiconf.user_home(), 'job', 'sniff')
-            outdir = vault if os.path.isdir(vault) else '/run/digi-wifi-audit'
+            outdir, where = capture_dir(vault_is_open())
 
             def go():
                 if sniff.running():                      # one radio: take it from the sniffer, keep monitor mode on
@@ -5094,7 +5838,8 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                     cmd += ['--client', client[:40]]
                 return last_line(run(cmd, 30), 'digi-wifi-audit did not run')
             background(go, 'Wi-Fi audit: %s' % action)
-            return True, 'starting %s against %s (the sniffer stops, monitor mode on, the Wi-Fi leaves its network)' % (action, target)
+            return True, 'starting %s against %s (the sniffer stops, monitor mode on, the Wi-Fi leaves its network)%s' % (
+                action, target, ('; ' + where) if action in wifiaudit.CAPTURES else '')
         return False, 'unknown audit request'
 
     def sniff_act(what, a):
@@ -5388,6 +6133,26 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
             st['scope'] = scope.brief()
         except Exception as exc:
             st['scope'] = {'on': False, 'err': str(exc)[:120]}
+        try:                                             # the weather watch (off until asked)
+            st['wx'] = wx.state(wx_freq(), bool(wx_listen().get('open')))
+        except Exception as exc:
+            st['wx'] = {'on': False, 'err': str(exc)[:120]}
+        try:                                             # maritime DSC on channel 70 (off until asked)
+            st['dsc'] = dsc.state(wx_freq(), (wx_listen().get('mode') or None))
+        except Exception as exc:                         # a decoder must never stop the radio's page
+            st['dsc'] = {'on': False, 'have': False, 'err': str(exc)[:120]}
+        try:                                             # HD Radio through nrsc5 (off until asked)
+            st['hd'] = hd.state(wx_freq())
+        except Exception as exc:                         # a decoder bridge must never stop the radio's page
+            st['hd'] = {'on': False, 'have': False, 'err': str(exc)[:120]}
+        try:                                             # digital TV through datvrx (off until asked)
+            st['datv'] = datv.state(wx_listen().get('rate'))
+        except Exception as exc:                         # a decoder bridge must never stop the radio's page
+            st['datv'] = {'on': False, 'have': False, 'err': str(exc)[:120]}
+        try:                                             # FT8 / FT4 / WSPR through jt9 (off until asked)
+            st['hf'] = hf.state(wx_freq(), (wx_listen().get('mode') or None))
+        except Exception as exc:                         # a decoder bridge must never stop the radio's page
+            st['hf'] = {'on': False, 'have': False, 'err': str(exc)[:120]}
         if cwrx is not None:
             try:                                         # Morse read off the receiver's sound (off until asked)
                 st['cw'] = morse.state()
@@ -5461,6 +6226,18 @@ def serve(state_fn, port, share, leaflet, rt, digi_radio, bands, env, sites, op2
                 except Exception:
                     return self.json({'ok': False, 'err': 'it could not be read'})
                 return self.json({'ok': True, 'text': txt})
+            if path == '/api/inspect':       # report on a .fap or .sub - read and judged, never run
+                if digifiles is None:
+                    return self.json({'ok': False, 'err': 'digifiles.py is not on this kit'})
+                q = urllib.parse.parse_qs(query)
+                try:
+                    rep = digifiles.inspect((q.get('folder') or [''])[0], (q.get('name') or [''])[0])
+                except digifiles.Denied as exc:
+                    return self.json({'ok': False, 'err': str(exc)})
+                except Exception:
+                    return self.json({'ok': False, 'err': 'it could not be read'})
+                rep.pop('imports', None)      # the screen shows requirements, not five hundred symbol names
+                return self.json({'ok': True, 'look': rep})
             if path == '/api/brands':        # what frames this kit can build for named devices, and their sources
                 if brandlib is None:
                     return self.json({'ok': False, 'err': 'brands.py is not on this kit'})

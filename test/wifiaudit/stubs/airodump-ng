@@ -1,6 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# cloud test stand-in for airodump-ng: records argv, writes a little, sleeps so 'stop' has something to kill. No radio touched.
+# cloud test stand-in for airodump-ng: records argv, makes its capture where -w says, sleeps so 'stop' has something
+# to kill. DIGI_WA_STUB_GROW_MB: the capture then grows by that many MB, one every 0.3 s (a busy network);
+# DIGI_WA_STUB_SAY: a line it prints. No radio touched.
 echo "$(date +%s) airodump-ng $*" >> "${DIGI_WA_RUN:-/tmp}/stub.log"
-[ "airodump-ng" = airodump-ng ] && : > "${DIGI_WA_RUN:-/tmp}/handshake-01.cap" 2>/dev/null
+base=""; prev=""
+for a in "$@"; do [ "$prev" = "-w" ] && base=$a; prev=$a; done
+cap="${base:-${DIGI_WA_RUN:-/tmp}/handshake}-01.cap"
+: > "$cap" 2>/dev/null
+[ -n "${DIGI_WA_STUB_SAY:-}" ] && echo "$DIGI_WA_STUB_SAY"
+n=0
+while [ "$n" -lt "${DIGI_WA_STUB_GROW_MB:-0}" ]; do
+    head -c 1048576 /dev/zero >> "$cap" 2>/dev/null; n=$((n + 1)); sleep 0.3
+done
 sleep 30

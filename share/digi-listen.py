@@ -36,6 +36,7 @@ import math
 import os
 import random
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -53,9 +54,20 @@ FAKE = os.environ.get('DIGI_LISTEN_FAKE') == '1'
 SIM = os.environ.get('DIGI_LISTEN_SIM') == '1'
 AUDIO_FILE = os.environ.get('DIGI_LISTEN_AUDIO')
 AUDIO_RATE = 48000
+# How much sound pw-cat holds before it needs the next write. This was 120 ms, which is tight on the CM4: the
+# flowgraph writes into a pipe, and anything that keeps its thread off the processor for longer than the buffer
+# lasts is heard as a gap. With a browser window open the kit ran at a load of 2.3 and the sound broke up; a
+# quarter of a second of buffer rides over that, and a quarter of a second of delay is nothing when listening.
+# DIGI_AUDIO_LATENCY overrides it (pw-cat's own syntax, e.g. "120ms" or a sample count) without a rebuild.
+AUDIO_LATENCY = os.environ.get('DIGI_AUDIO_LATENCY') or '250ms'
 STALE = 4.0                          # seconds without new samples before the SDR counts as hung
+WEDGED = 45.0                        # the loop has not come round in this long: it is not coming round
 DWELL = 0.15                         # seconds after retuning before the spectrum is judged
 EDGE_FRAC = 0.42                     # the part of the band either side of the centre the SDR hears well
+# HD Radio's own sample rate. nrsc5 assumes exactly this on its IQ input and has no option to be told
+# otherwise, so while the tee is feeding it the dongle runs here and nowhere else. Measured: digirx does
+# run at this rate despite the non-integer quarter ("1488375 S/s -> 48000 Hz audio, wide FM").
+HD_IQ_RATE = 1488375
 MAXBINS = 1200                       # a waterfall row has at most this many values
 DC_MASK_HZ = 2500                    # the RTL's DC spike: drawn from its neighbours
 TUNER = (24000000, 1766000000)       # the R860 tuner; below it the RTL samples its Q input directly
@@ -79,6 +91,7 @@ DEFAULTS = {
     'sql': 10.0, 'vol': 0.6, 'gain': 40.2, 'agc': 'med', 'deemph': 75, 'stereo': False, 'tone': True, 'pitch': 700,
     'zoom': 0, 'rate': 1024000, 'ppm': 0, 'bias': False, 'dcblock': False, 'fft': 2048, 'fps': 10, 'avg': 0.35,
     'hang': 2.5, 'wfmin': 0, 'wfmax': 40, 'recskip': False, 'rds': True,
+    'engine': 'flowgraph',
     'dev': 'rtl', 'amp': False, 'soapy': SOAPY_LIME, 'devgain': {'hackrf': 40, 'soapy': 36}, 'devrate': {'hackrf': 2000000, 'soapy': 2000000},
 }
 # the radios the receiver can use (receive only): the AIO's RTL-SDR, a HackRF on USB, any SoapySDR radio (LimeSDR)
@@ -521,6 +534,337 @@ class FakeFlow:
             if len(k):
                 v[k] += a * 1e-3 * np.exp(-((k - c) / w) ** 2) * np.random.uniform(0.3, 1.7, len(k))
         return v
+
+
+# ------------------------------------------------------------------------------------------------ digirx
+# Spectral's own receiver: one small C program that takes the dongle's eight-bit samples and does the sound
+# and the waterfall in integers. Measured on this kit at 13.8% of a core against the flowgraph's 76.6% for
+# the same job - the dongle itself costs 1.2%, so almost all of what the flowgraph spends is arithmetic that
+# nothing was vectorising. It covers wide and narrow FM in mono; everything else the flowgraph carries -
+# RDS, recording, the other modes - still goes to the flowgraph.
+DIGIRX_MODES = {'wfm': 'wbfm', 'nfm': 'fm'}
+DIGIRX_MAGIC = 0x44475253                       # 'DGRS' at the head of every spectrum frame
+DIGIRX_HDR = 32
+
+
+def digirx_path():
+    """Where the integer receiver is, if it is here at all."""
+    p = os.environ.get('DIGI_LISTEN_DIGIRX')
+    if p:
+        return p if os.access(p, os.X_OK) else None
+    # /usr/local before /usr/bin, as PATH has it on Debian: a hand-built one is there because somebody put
+    # it there on purpose, and the packaged one should not quietly win. This mattered the moment the IQ tee
+    # existed in the source and not yet in the package.
+    for p in ('/usr/local/bin/digirx', '/usr/bin/digirx', '/tmp/digirx/digirx'):
+        if os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def digirx_rds_rate(sdr_rate):
+    """How fast digirx hands over the subcarrier. It decides this the same way in C - the composite rate
+    divided by whatever is nearest to 16000 - and both sides have to agree, because the decoder sets its
+    symbol timing from the number it is given here."""
+    demod = float(sdr_rate) / 4.0
+    return demod / max(1, int(round(demod / 16000.0)))
+
+
+def digirx_why_not(p):
+    """Why digirx cannot serve these settings, in words for the page, or None when it can."""
+    n = int(p['fft'])
+    if digirx_path() is None:
+        return 'digirx is not installed'
+    if p['mode'] not in DIGIRX_MODES:
+        return '%s needs the flowgraph' % p['mode'].upper()
+    if p.get('file'):
+        return 'an IQ recording needs the flowgraph'
+    if p.get('dev') != 'rtl':
+        return 'only the RTL-SDR'
+    if p.get('direct'):
+        return 'direct sampling needs the flowgraph'
+    if p.get('recording'):
+        return 'recording needs the flowgraph'
+    if p.get('iq') and p['mode'] not in DIGIRX_MODES:
+        return 'the IQ feed needs a mode the lean engine handles'
+    if n & (n - 1) or not 64 <= n <= 16384:
+        return 'the waterfall size must be a power of two'
+    return None
+
+
+class DigirxFlow:
+    """digirx behind the same small interface the flowgraph has, so the receiver above does not need to know
+    which one it is driving. The difference that does show: a few settings digirx takes only at start-up, and
+    reconfigure() returns False for those so the receiver opens the SDR anew."""
+
+    amp = False
+    can_record = False
+    FIXED = ('mode', 'rate', 'fft', 'fps', 'rds', 'iq')   # a change in these needs a new process
+
+    def __init__(self, p, centre, sink_fd):
+        exe = digirx_path()
+        if exe is None:
+            raise RuntimeError('digirx is not installed')
+        self.p = dict(p)
+        self.rate = int(p['rate'])
+        self.nfft = int(p['fft'])
+        self.alpha = float(p['avg'])
+        self.acc = self.latest = self.last_t = None
+        self.closing = False
+        self.centre = float(centre) if centre else float(p.get('offset') or 0)
+        self.offset = float(p.get('offset') or 0)
+        rfd, wfd = os.pipe()
+        # RDS: digirx brings the 57 kHz subcarrier to zero and writes it here; everything after that is the
+        # decoder the app already had, which is why nothing about RDS changes when the engine does.
+        self.rds_fd = None
+        if p.get('rds') is not None:
+            self.rds_fd = p['rds'].fd(digirx_rds_rate(self.rate))
+        # The IQ tee: raw cu8 straight out of librtlsdr, before anything this receiver does to it, written
+        # to a FIFO that nrsc5 is already reading. That is why HD Radio no longer has to take the dongle --
+        # the analogue audio and RDS carry on from the same samples. The reader must already be there: the
+        # hub opens the read end first, so this non-blocking open succeeds. If it does not, the tee is
+        # simply not armed and the receiver runs on as normal, because losing audio to get metadata would
+        # be the wrong trade.
+        self.iq_fd = None
+        self.iq_why = None
+        if p.get('iq'):
+            try:
+                self.iq_fd = os.open(p['iq'], os.O_WRONLY | os.O_NONBLOCK)
+            except OSError as exc:
+                self.iq_why = 'the HD Radio feed is not being read (%s)' % exc.strerror
+        args = [exe, '-c', '%d' % int(round(self.centre)), '-f', '%d' % int(round(self.centre + self.offset)),
+                '-s', '%d' % self.rate, '-M', DIGIRX_MODES[p['mode']],
+                '-b', '%d' % int(p.get('bwv') or 0), '-e', '%g' % (int(p.get('deemph') or 0) or 75),
+                '-F', '%d' % self.nfft, '-R', '%g' % max(1.0, float(p.get('fps') or 15)), '-S', '%d' % wfd,
+                '-V', '%.4f' % float(p.get('vol') or 0), '-2']
+        if self.rds_fd is not None:
+            args += ['-D', '%d' % self.rds_fd]
+        if self.iq_fd is not None:
+            args += ['-I', '%d' % self.iq_fd]
+        if p.get('stereo'):
+            args.append('-T')
+        if p.get('stream'):
+            args += ['-u', '%s:%d' % tuple(p['stream'])]
+        if p.get('agc') and p.get('gain') == 'auto':
+            args.append('-A')
+        else:
+            args += ['-g', '%g' % float(p.get('gain') or 40)]
+        if int(p.get('ppm') or 0):
+            args += ['-p', '%d' % int(p['ppm'])]
+        try:
+            keep = [wfd] + [f for f in (self.rds_fd, self.iq_fd) if f is not None]
+            # digirx's stderr used to go nowhere, which made one question
+            # unanswerable from the app: how much the IQ tee is dropping. It
+            # says so on the way out, and that number is the difference
+            # between a weak signal and a starved decoder -- two things that
+            # look identical from downstream. It writes a handful of lines per
+            # run, so a file costs nothing.
+            self.log_path = os.path.join(rtdir(), 'digirx.log')
+            errfh = subprocess.DEVNULL
+            try:
+                # A handful of lines per run, in a memory-backed folder: start
+                # again once it is big enough to be worth not keeping.
+                if os.path.exists(self.log_path) and os.path.getsize(self.log_path) > 65536:
+                    os.unlink(self.log_path)
+                errfh = open(self.log_path, 'ab', buffering=0)
+            except OSError:
+                errfh = subprocess.DEVNULL
+            self.errfh = errfh if errfh is not subprocess.DEVNULL else None
+            self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=sink_fd,
+                                         stderr=errfh, pass_fds=tuple(keep))
+        except OSError as exc:
+            os.close(rfd)
+            os.close(wfd)
+            self._close_rds()
+            self._close_iq()
+            self._close_err()
+            raise RuntimeError('digirx did not start: %s' % exc)
+        os.close(wfd)
+        self._close_rds()                                # the child holds its own copy now
+        self._close_iq()
+        self._close_err()
+        time.sleep(0.3)
+        if self.proc.poll() is not None:                 # usually the dongle is still held by the last one
+            os.close(rfd)
+            raise RuntimeError('digirx stopped at once (exit %s)' % self.proc.returncode)
+        self.reader = threading.Thread(target=self._read_frames, args=(rfd,), daemon=True)
+        self.reader.start()
+
+    # --- the waterfall ------------------------------------------------------------------------------
+    def _read_frames(self, rfd):
+        """Frames arrive whole on their own pipe. Only the newest matters: the receiver reads when it draws,
+        and digirx drops a frame rather than waiting, so the sound never queues behind the picture."""
+        need = DIGIRX_HDR + self.nfft * 4
+        buf = b''
+        try:
+            while not self.closing:
+                chunk = os.read(rfd, 65536)
+                if not chunk:
+                    break
+                buf += chunk
+                while len(buf) >= DIGIRX_HDR:
+                    magic, n, _rate, flags = struct.unpack_from('<IIII', buf, 0)
+                    if magic != DIGIRX_MAGIC or n != self.nfft:
+                        buf = b''                        # out of step: start again at the next read
+                        break
+                    if len(buf) < need:
+                        break
+                    centre, t = struct.unpack_from('<qd', buf, 16)
+                    v = np.frombuffer(buf[DIGIRX_HDR:need], dtype=np.float32).astype(np.float64)
+                    self.latest = (v, float(centre), float(t), int(flags))   # one store: nothing to lock
+                    buf = buf[need:]
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                os.close(rfd)
+            except OSError:
+                pass
+
+    def spectrum(self):
+        """Power per bin, fftshifted and smoothed over the frames seen - the flowgraph's own contract."""
+        got = self.latest
+        if got is None:
+            return self.acc
+        v, _centre, t, _flags = got
+        if t == self.last_t:
+            return self.acc
+        self.last_t = t
+        self.acc = v if self.acc is None else self.acc + self.alpha * (v - self.acc)
+        return self.acc
+
+    # --- control ------------------------------------------------------------------------------------
+    def _say(self, line):
+        try:
+            self.proc.stdin.write((line + '\n').encode())
+            self.proc.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    def start(self):
+        pass
+
+    # close_flow() gives the whole shutdown STALE seconds - four - and calls the SDR hung past that, which
+    # ends up as an exception the command loop does not catch. So this has a budget and keeps to it: a second
+    # and a half, worst case. Being thorough instead of quick is what caused the very crash it was meant to
+    # prevent - a mode change took eleven seconds to let go and the receiver died on the deadline.
+    STOP_BUDGET = (0.4, 0.6, 0.5)
+
+    def _close_rds(self):
+        if self.rds_fd is not None:
+            try:
+                os.close(self.rds_fd)
+            except OSError:
+                pass
+            self.rds_fd = None
+
+    def _close_err(self):
+        fh = getattr(self, 'errfh', None)
+        if fh is not None:
+            try:
+                fh.close()
+            except OSError:
+                pass
+            self.errfh = None
+
+    def _close_iq(self):
+        if self.iq_fd is not None:
+            try:
+                os.close(self.iq_fd)
+            except OSError:
+                pass
+            self.iq_fd = None
+
+    def stop(self):
+        """Gone, not merely asked to go - the dongle is only free once the process is reaped, and whatever is
+        built next opens it within seconds. Ask, close its input so it sees the end of it, then signal, then
+        insist; a killed process releases its USB device at once, so there is nothing to wait around for."""
+        self.closing = True
+        self._say('q')
+        try:
+            self.proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+        for nudge, budget in zip((None, self.proc.terminate, self.proc.kill), self.STOP_BUDGET):
+            if nudge is not None:
+                try:
+                    nudge()
+                except OSError:
+                    pass
+            try:
+                self.proc.wait(timeout=budget)
+                return
+            except subprocess.TimeoutExpired:
+                continue
+
+    def wait(self):
+        try:
+            self.proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            try:
+                self.proc.kill()
+            except OSError:
+                pass
+
+    def disconnect_all(self):
+        pass
+
+    def reconfigure(self, p):
+        """False when the change needs a new process; the receiver opens the SDR anew in that case."""
+        for k in self.FIXED:
+            if self.p.get(k) != p.get(k):
+                return False
+        if digirx_why_not(p) is not None:
+            return False
+        if self.p.get('bwv') != p.get('bwv'):
+            self._say('b %d' % int(p['bwv']))
+        if self.p.get('deemph') != p.get('deemph'):
+            self._say('e %g' % (int(p.get('deemph') or 0) or 75))
+        if bool(self.p.get('stereo')) != bool(p.get('stereo')):
+            self._say('t %d' % (1 if p.get('stereo') else 0))
+        if self.p.get('stream') != p.get('stream'):
+            self._say('u %s' % ('%s:%d' % tuple(p['stream']) if p.get('stream') else '-'))
+        self.alpha = float(p['avg'])
+        self.p = dict(p)
+        return True
+
+    def set_centre(self, c):
+        self.centre = float(c)
+        self._say('c %d' % int(round(self.centre)))
+        self.acc = None                                   # the window moved: the old rows mean nothing
+
+    def set_offset(self, o):
+        """Moving within the window needs no new tuning at all - only the filter's own coefficients."""
+        self.offset = float(o)
+        self._say('o %.1f' % self.offset)
+
+    def set_volume(self, v):
+        self._say('v %.4f' % max(0.0, min(1.0, float(v))))
+
+    def set_gate(self, on):
+        self._say('m %d' % (1 if on else 0))
+
+    def set_gain(self, g):
+        self._say('g a' if g == 'auto' else 'g %g' % float(g))
+
+    def set_ppm(self, ppm):
+        self._say('p %d' % int(ppm))
+
+    def stereo_check(self):
+        """digirx says whether it found the pilot in two bits of every waterfall frame's header, so this
+        costs nothing: bit 0 is stereo asked for, bit 1 is the pilot found."""
+        got = self.latest
+        if got is None or not self.p.get('stereo'):
+            return None
+        return bool(got[3] & 2)
+
+    def start_rec(self, kind, path, rate, channels):
+        raise RuntimeError('digirx cannot record')
+
+    def stop_rec(self, kind):
+        pass
+
+    def set_rec_gate(self, on):
+        pass
 
 
 # ------------------------------------------------------------------------------------------------ GNU Radio
@@ -998,6 +1342,7 @@ class Receiver:
         self.cfg = os.path.join(rxlib.home(), '.config', 'digi-radio', 'receiver.json')
         self.s = self.load_settings()
         self.Flow = FakeFlow if FAKE else flowgraph_class()
+        self.engine, self.engine_why = 'flowgraph', None
         self.flow = self.audio = None
         self.err = self.msg = None
         self.scan, self.hold_until, self.vol_on = False, 0.0, None
@@ -1011,6 +1356,8 @@ class Receiver:
         self.stlock = None
         self.rec = {'audio': None, 'iq': None}       # {'path', 't0', 'size'} while recording
         self.src_file = None                          # {'path', 'name', 'centre', 'rate', 'secs'} while playing IQ back
+        self.iq_path = None                           # FIFO the raw IQ is teed to while a decoder reads it
+        self.iq_rate = None                           # a rate the reader insists on, or None for ours
         self.rec_check = 0.0
         self.rig = None                               # the remote control server while it is on
         self.devs_cache = None                        # the radios plugged in (read when the Settings tab asks)
@@ -1101,10 +1448,12 @@ class Receiver:
                 'rate': int(self.rate()), 'file': sf['path'] if sf else None,
                 'ppm': int(self.s['ppm']), 'bias': bool(self.s['bias']),
                 'dcblock': bool(self.s['dcblock']), 'fft': int(self.s['fft']), 'avg': float(self.s['avg']),
+                'fps': int(self.s['fps']), 'recording': bool(self.rec['audio'] or self.rec['iq']),
                 'stream': self.stream,
                 'rds': self.rdsr if self.mode == 'wfm' and self.s.get('rds') else None,
                 'gain': self.gain(), 'vol': float(self.s['vol']), 'direct': self.direct,
                 'dev': self.dev(), 'amp': bool(self.s.get('amp')), 'soapy': str(self.s.get('soapy') or SOAPY_LIME),
+                'iq': self.iq_path, 'iqrate': self.iq_rate,
                 'offset': self.demod_offset()}
 
     # --- lists --------------------------------------------------------------------------------------------
@@ -1167,7 +1516,25 @@ class Receiver:
         if self.src_file:
             return self.src_file['rate']
         d = self.dev()
+        if self.iq_path and self.iq_rate and d == 'rtl':
+            # Only when the reader demands a particular rate. nrsc5 does and has
+            # no option to be told otherwise; datvrx resamples whatever it is
+            # given, so DATV leaves the user's own choice of rate alone.
+            return self.iq_rate
         return self.s['rate'] if d == 'rtl' else int(self.s['devrate'].get(d) or DEVICES[d]['rates'][0])
+
+    def gap(self, mode=None):
+        """How far the dongle's centre keeps from the channel.
+
+        Normally 95 kHz on wide FM, to keep the RTL's DC spike off the signal. Zero while the IQ tee is
+        feeding nrsc5: HD Radio's sidebands sit either side of the carrier and nrsc5 wants that carrier at
+        DC. 95 kHz off is exactly the case measured on 16 December where the audio was fine and nrsc5
+        correctly found nothing at all, so this is not a preference.
+
+        The cost is the DC spike landing on the carrier. Measured on 104.1: audio rms 1802 centred against
+        2208 offset, so about 2 dB and still clearly there -- digirx already takes the steady part out of
+        the discriminator, which is what makes that affordable."""
+        return 0 if self.iq_path else gap_of(mode or self.mode)
 
     def rates(self):
         d = self.dev()
@@ -1219,7 +1586,7 @@ class Receiver:
         if not lo <= self.f <= hi:
             self.f = int(max(lo, min(hi, self.f)))
         self.direct = self.need_direct(self.f)
-        self.centre = float(self.f - gap_of(self.mode))
+        self.centre = float(self.f - self.gap(self.mode))
         try:
             self.build()
         except RuntimeError as exc:
@@ -1264,7 +1631,7 @@ class Receiver:
         if bw:
             self.s['bw'][self.mode] = rxlib.clean_bw(self.mode, bw)
         self.direct = self.need_direct(f)
-        self.centre = float(f - gap_of(self.mode))
+        self.centre = float(f - self.gap(self.mode))
         try:
             self.build()
         except RuntimeError as exc:
@@ -1275,21 +1642,30 @@ class Receiver:
             lo, hi = self.limits()
             self.f = int(min(hi, max(lo, self.f)))
             self.direct = self.need_direct(self.f)
-            self.centre = float(self.f - gap_of(self.mode))
+            self.centre = float(self.f - self.gap(self.mode))
             self.build()
             self.say('The %s did not open (%s): listening with the %s' % (DEVICES[d]['name'], str(exc)[:80], DEVICES['rtl']['name']))
 
-    def build(self):
+    def build(self, force_flowgraph=False):
         """A new flowgraph (the SDR opens anew). The dongle can take a moment to be free after the last one."""
         if self.flow is not None and (self.rec['audio'] or self.rec['iq']):
             self.stop_rec('audio', 'the SDR opened anew')
             self.stop_rec('iq', 'the SDR opened anew')
         self.close_flow()
+        # digirx where it fits, the flowgraph for everything else. The reason it did not fit goes to the page,
+        # so a fallback is never silent.
+        self.engine_why = None if FAKE else digirx_why_not(self.params())
+        if FAKE:
+            cls, self.engine = FakeFlow, 'fake'
+        elif self.s.get('engine') == 'digirx' and self.engine_why is None and not force_flowgraph:
+            cls, self.engine = DigirxFlow, 'digirx'
+        else:
+            cls, self.engine = self.Flow, 'flowgraph'
         why = None
         for _ in range(8 if self.dev() == 'rtl' or self.src_file else 2):
             self.audio, fd = self.open_audio()
             try:
-                self.flow = self.Flow(self.params(), self.centre, fd)
+                self.flow = cls(self.params(), self.centre, fd)
                 break
             except RuntimeError as exc:           # usually "Failed to open rtlsdr device": still held
                 why = exc
@@ -1314,7 +1690,7 @@ class Receiver:
         if AUDIO_FILE:
             return None, os.open(AUDIO_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         a = subprocess.Popen(['pw-cat', '--playback', '--raw', '--rate', str(AUDIO_RATE), '--channels', '2', '--format', 's16',
-                              '--media-role', 'Music', '--latency', '120ms', '-'], stdin=subprocess.PIPE,
+                              '--media-role', 'Music', '--latency', AUDIO_LATENCY, '-'], stdin=subprocess.PIPE,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return a, a.stdin.fileno()
 
@@ -1347,11 +1723,112 @@ class Receiver:
         if hung:
             raise SdrHung('the SDR stopped responding')
 
+    def rebuild_safely(self, force_flowgraph=False):
+        """Open the SDR anew without risking the receiver itself.
+
+        build() raises RuntimeError when the dongle will not open and SdrHung when it will not let go, and the
+        command loop catches neither - so before this existed, a mode change while digirx was running could end
+        the receiver outright. It did, twice, on the kit. A setting change must never do that: if the engine
+        will not come back, say so and put the flowgraph up instead."""
+        try:
+            self.build(force_flowgraph=force_flowgraph)
+            return True
+        except SdrHung:
+            raise                                     # the dongle really is wedged: the loop handles that
+        except Exception as exc:
+            self.err = str(exc)
+        if self.s.get('engine') == 'digirx':
+            try:
+                self.build(force_flowgraph=True)
+                self.say('The flowgraph took over: the engine would not restart (%s)' % self.err)
+                self.err = None
+                return True
+            except SdrHung:
+                raise
+            except Exception as exc:
+                self.err = str(exc)
+        return False
+
     def rewire(self):
-        """The channel or spectrum settings changed: rewire while the SDR keeps running."""
-        self.flow.reconfigure(self.params())
-        self.recent.clear()
-        self.fresh_at = time.time()
+        """The channel or spectrum settings changed: rewire while the SDR keeps running. digirx takes a few of
+        them only at start-up and says so, and then the SDR has to open anew."""
+        if self.flow.reconfigure(self.params()) is False:
+            self.rebuild_safely()
+        else:
+            # keep the page's reason current: it should say what is blocking digirx now, not what was
+            # blocking it when the SDR was last opened
+            self.engine_why = None if FAKE else digirx_why_not(self.params())
+            if self.engine_back_if_free():
+                return
+            self.recent.clear()
+            self.fresh_at = time.time()
+
+    def engine_back_if_free(self):
+        """Whatever was keeping the chosen engine out has gone: bring it back.
+
+        Without this it only stepped aside - a turn through AM, or a recording, left the flowgraph running
+        for the rest of the session with the page showing one engine wanted and another in use."""
+        if FAKE or self.s.get('engine') != 'digirx' or self.engine == 'digirx':
+            return False
+        if digirx_why_not(self.params()) is not None:
+            return False
+        return self.rebuild_safely()
+
+    def iq_tee(self, path, on=True, rate=None):
+        """Start or stop teeing raw IQ to a FIFO, so a decoder can read the RF without taking the dongle.
+
+        Two readers use this and they want different things:
+
+        HD Radio (nrsc5) insists on 1,488,375 S/s -- it assumes that rate and cannot be told another -- so
+        it passes one and the receiver runs there until the tee stops.
+
+        DATV (datvrx) resamples whatever it is given down to two samples per symbol, so it passes no rate
+        and the receiver keeps the one the user chose. Its only requirement is that the rate be at least
+        twice the symbol rate, which the caller checks.
+
+        Both want the centre ON the signal rather than beside it, because leansdr's carrier recovery and
+        nrsc5's sidebands both expect the carrier near DC, and the receiver's usual 20 to 95 kHz gap is not
+        a small offset next to a narrowband signal. Both revert when this is switched off.
+
+        The receiver keeps running throughout -- that is the whole point, and the difference from the
+        borrow-and-return arrangement this replaces. Only the RTL, and not while playing a recording."""
+        if on and not path:
+            self.say('No path to tee the IQ to')
+            return False
+        if on and self.dev() != 'rtl':
+            self.say('The IQ feed comes off the RTL-SDR')
+            return False
+        if on and self.src_file:
+            self.say('Playing IQ back: there is no live signal to tee')
+            return False
+        want = str(path) if on else None
+        if want == self.iq_path and (not on or rate == self.iq_rate):
+            return True
+        self.iq_path = want
+        self.iq_rate = float(rate) if (on and rate) else None
+        # The rate and the centre both change, so the SDR opens anew: 'iq' and 'rate' are both FIXED.
+        if not self.rebuild_safely():
+            self.iq_path = self.iq_rate = None
+            return False
+        self.place(self.f - self.gap())               # dead on the station while teeing, back to the gap after
+        self.index = self.match(self.f)
+        self.dirty()
+        why = getattr(self.flow, 'iq_why', None)
+        if on and self.engine != 'digirx':
+            # Only digirx has the tee. The flowgraph stepping in here would look like a working feed and
+            # deliver nothing, so say which engine is up and why, and put the rate and centre back.
+            why = why or ('the HD Radio feed needs the lean engine: %s'
+                          % (self.engine_why or digirx_why_not(self.params()) or 'the flowgraph is in use'))
+            self.iq_path = self.iq_rate = None
+            self.rebuild_safely()
+            self.place(self.f - self.gap())
+            self.say(why)
+            return False
+        if why:
+            self.say(why)
+        elif on:
+            self.say('Feeding the decoder from %s' % rxlib.fmt_mhz(int(round(self.f))))
+        return True
 
     def place(self, centre):
         centre = float(centre)
@@ -1390,8 +1867,9 @@ class Receiver:
             self.s['bw'][mode] = b
         if self.need_direct(f) != self.direct:
             self.direct = self.need_direct(f)
-            self.centre = float(f - gap_of(mode))
-            self.build()
+            self.centre = float(f - self.gap(mode))
+            if not self.rebuild_safely():      # as everywhere else: a refused open must not end the receiver
+                return False
             self.index = self.match(f)
             self.dirty()
             return True
@@ -1399,7 +1877,7 @@ class Receiver:
             self.rewire()
         if centre is None:
             edge = EDGE_FRAC * self.rate()
-            off, gap = f - self.centre, gap_of(mode)
+            off, gap = f - self.centre, self.gap(mode)
             if not gap <= abs(off) <= edge - self.half(mode):   # the DC spike on the side it came from: room to go on
                 ref = came_from if came_from is not None else before
                 centre = f - (1 if f >= ref else -1) * gap
@@ -1523,10 +2001,26 @@ class Receiver:
         edge = EDGE_FRAC * self.rate()
         lo = bisect.bisect_left(self.sorted_f, self.centre - edge)          # every item the dongle hears from here
         hi = bisect.bisect_right(self.sorted_f, self.centre + edge)
-        for i in self.order[lo:hi][:400]:
-            x = self.level_window(db, floor, bin_hz, self.freqs[i], self.half(self.items[i]['m']))
-            if x is not None:
-                self.levels[i] = (x, now)
+        # Up to 400 channels want the average power over their own slice of the spectrum, and each slice used to
+        # be raised out of decibels and averaged on its own: four hundred small pieces of work, every measurement,
+        # and all of it growing with the FFT. A running total over the whole line costs one pass and then answers
+        # each channel by subtracting two numbers. Same arithmetic, to within a ten-thousandth of nothing.
+        idxs = self.order[lo:hi][:400]
+        if len(idxs):
+            n = len(db)
+            fs = np.fromiter((self.freqs[i] for i in idxs), dtype=np.float64, count=len(idxs))
+            hs = np.fromiter((self.half(self.items[i]['m']) for i in idxs), dtype=np.float64, count=len(idxs))
+            b = n // 2 + (fs - self.centre) / bin_hz
+            k0 = np.maximum(0, np.floor(b - hs / bin_hz)).astype(np.int64)
+            k1 = np.minimum(n - 1, np.ceil(b + hs / bin_hz)).astype(np.int64)
+            run = np.concatenate(([0.0], np.cumsum(10 ** (db / 10))))
+            ok = k1 >= k0
+            tot = run[np.minimum(k1 + 1, n)] - run[np.minimum(k0, n)]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                xs = 10 * np.log10(tot / np.maximum(1, k1 - k0 + 1)) - floor
+            for j, i in enumerate(idxs):
+                if ok[j] and np.isfinite(xs[j]):
+                    self.levels[i] = (float(xs[j]), now)
         pa, pb = self.passband()
         x = self.level_window(db, floor, bin_hz, (pa + pb) / 2, (pb - pa) / 2)
         self.tlv = None if x is None else (x, now)
@@ -1550,15 +2044,23 @@ class Receiver:
         if k1 < k0:
             return
         seg = db[k0:k1 + 1]
-        pool = max(1, int(math.ceil(len(seg) / MAXBINS)))
-        if pool > 1:
-            seg = seg[:len(seg) // pool * pool].reshape(-1, pool).max(axis=1)
+        # Thinning to fit the screen. This used to divide by a whole number, which threw away detail that had
+        # already been paid for: a 8192-point FFT gives 1600 bins across a 200 kHz view, and dividing by 2 put
+        # 800 on screen - exactly what a 4096-point FFT gives for half the work, so the larger FFT bought
+        # nothing at all. Taking the highest of each uneven group instead fills the screen: 1600 bins become
+        # 1200 points, which is about one for each pixel the pane has. Still the peak of each group, so a
+        # narrow signal between two points is never lost.
+        raw = len(seg)
+        nout = min(raw, MAXBINS)
+        step = raw / float(nout)
+        if nout < raw:
+            seg = np.maximum.reduceat(seg, (np.arange(nout) * step).astype(np.int64))
         q = np.clip((seg - floor + 10) * 4, 0, 255).astype(np.uint8)
         self.spec_seq, self.spec_at = self.spec_seq + 1, now
         pa, pb = self.passband()
         obj = {'seq': self.spec_seq, 't': round(now, 2), 'g': self.group['id'] if self.group else None, 'mode': self.mode,
                'i': self.index, 'centre': self.centre, 'tuned': self.f, 'pb': [pa, pb], 'vlo': vlo, 'vhi': vhi,
-               'lo': first + (k0 + (pool - 1) / 2.0) * bin_hz, 'bin': bin_hz * pool, 'n': int(len(q)),
+               'lo': first + (k0 + (step - 1) / 2.0) * bin_hz, 'bin': bin_hz * step, 'n': int(len(q)),
                'floor': round(floor, 1), 'msg': self.msg, 'q': base64.b64encode(q.tobytes()).decode('ascii')}
         p = os.path.join(self.rt, 'spectrum.json')
         with open(p + '.tmp', 'w') as fh:
@@ -1640,8 +2142,17 @@ class Receiver:
             fq = ('%gkHz' % (self.f / 1e3)) if self.f < 2e6 else ('%sMHz' % ('%.5f' % (self.f / 1e6)).rstrip('0').rstrip('.'))
             path = os.path.join(RECDIR, '%s_%s_%s.wav' % (t, fq, self.mode.upper()))
             rate, ch = AUDIO_RATE, 2
-        self.flow.start_rec(kind, path, rate, ch)
+        if not getattr(self.flow, 'can_record', True):      # digirx cannot: the flowgraph takes over first
+            # Asked for by name. build() stops any recording in progress before it chooses an engine, so an
+            # entry put in self.rec beforehand is cleared again before params() is ever consulted - which is
+            # how the engine stayed in place and the recording walked straight into one that cannot record.
+            if not self.rebuild_safely(force_flowgraph=True):   # never let a failed swap end the receiver
+                return self.say('Cannot record: the SDR would not open again (%s)' % (self.err or '?'))
+            self.flow.set_volume(self.s['vol'])
+            if not getattr(self.flow, 'can_record', True):
+                return self.say('Cannot record: the engine would not step aside')
         self.rec[kind] = {'path': path, 't0': time.time(), 'rate': rate}
+        self.flow.start_rec(kind, path, rate, ch)
         self.vol_on = None                         # the skip-silence gate follows the squelch from the next loop
         self.say('Recording %s: %s' % ('the raw signal (IQ, %s)' % ('%.1f MB a second' % (rate * 4 / 1e6)) if kind == 'iq' else 'what you hear',
                                          os.path.basename(path)))
@@ -1695,7 +2206,8 @@ class Receiver:
         if not centre - e < self.f < centre + e:
             self.f = int(centre + min(100000, e / 2))
         self.direct = 0
-        self.build()
+        if not self.rebuild_safely():
+            return
         self.place(self.centre)
         self.index = self.match(self.f)
         self.say('Playing %s round and round: tune inside %s to %s' % (self.src_file['name'], rxlib.fmt_mhz(int(centre - e)), rxlib.fmt_mhz(int(centre + e))))
@@ -1705,8 +2217,9 @@ class Receiver:
             return
         self.src_file = None
         self.direct = self.need_direct(self.f)
-        self.centre = float(self.f - gap_of(self.mode))
-        self.build()
+        self.centre = float(self.f - self.gap(self.mode))
+        if not self.rebuild_safely():
+            return
         self.place(self.centre)
         self.say('Back on the SDR')
 
@@ -1751,11 +2264,20 @@ class Receiver:
                     raise ValueError
             except (ValueError, OSError):
                 return self.say('Not a host:port to send the sound to: %s' % dest)
-            if not FAKE:
+            # GNU Radio's network module is the FLOWGRAPH's UDP sink. digirx sends the sound itself, in C, so
+            # demanding that module when digirx is the engine refused "Listen here" on a kit that was perfectly
+            # able to do it - and the reason given named a library the path does not touch.
+            try:
+                flowgraph = digirx_why_not(self.params()) is not None
+            except Exception:                         # params() should never raise; if it does, ask for the
+                flowgraph = True                      # module rather than lose the stream to a traceback
+            if not FAKE and flowgraph:
                 try:
                     from gnuradio import network  # noqa: F401  (GNU Radio's UDP sink)
                 except ImportError:
                     return self.say('No sound stream: GNU Radio here has no network module')
+            if self.stream == (host, port):           # asked again for what is already going: nothing to rebuild
+                return
             self.stream = (host, port)
         else:
             self.stream = None
@@ -1814,6 +2336,20 @@ class Receiver:
         elif k == 'ppm':
             s['ppm'] = max(-100, min(100, int(v)))
             self.flow.set_ppm(s['ppm'])
+        elif k == 'engine':
+            if v not in ('flowgraph', 'digirx'):
+                return False
+            # Not 'if the setting changed': the engine actually running can differ from the one asked for,
+            # because anything outside digirx's scope falls back. Asking for digirx when the setting already
+            # said digirx has to try again, or clearing what blocked it does nothing and the page goes on
+            # showing the stale reason.
+            if v != s.get('engine') or self.engine != v:
+                s['engine'] = v
+                if not self.rebuild_safely():
+                    return self.say('The SDR would not open again (%s)' % (self.err or '?'))
+                self.flow.set_volume(s['vol'])
+                if v == 'digirx' and self.engine != 'digirx' and not FAKE:
+                    self.say('Kept the flowgraph: %s' % (self.engine_why or 'these settings need it'))
         elif k == 'recskip':
             s['recskip'] = bool(v)
             self.vol_on = None
@@ -1850,9 +2386,10 @@ class Receiver:
         """The SDR opens anew with the new settings, tuned where it was."""
         f = self.f
         edge = EDGE_FRAC * self.rate()
-        if not self.src_file and (abs(f - self.centre) > edge - self.half() or abs(f - self.centre) < gap_of(self.mode)):
-            self.centre = float(f - gap_of(self.mode))
-        self.build()
+        if not self.src_file and (abs(f - self.centre) > edge - self.half() or abs(f - self.centre) < self.gap(self.mode)):
+            self.centre = float(f - self.gap(self.mode))
+        if not self.rebuild_safely():
+            return
         self.place(self.centre)
 
     def adjust(self, k, d):
@@ -1914,6 +2451,8 @@ class Receiver:
                 self.nudge(self.f + float(c.get('d', 0)))
         elif cmd == 'snap':
             self.snap()
+        elif cmd == 'iqtee':
+            self.iq_tee(c.get('path'), bool(c.get('on', True)), c.get('rate'))
         elif cmd in ('next', 'step'):                # 'step': the form before v2
             self.step_list(float(c.get('d', 1)))
             self.hold_until = time.time() + self.s['hang']
@@ -1967,7 +2506,11 @@ class Receiver:
         elif cmd == 'rec':                           # {"cmd":"rec","k":"audio"|"iq","on":true}
             kind = 'iq' if c.get('k') == 'iq' else 'audio'
             on = bool(c['on']) if 'on' in c else not self.rec[kind]
-            self.start_rec(kind) if on else self.stop_rec(kind)
+            if on:
+                self.start_rec(kind)
+            else:
+                self.stop_rec(kind)
+                self.engine_back_if_free()        # it only stepped aside to record; let it back
         elif cmd == 'source':                        # {"cmd":"source","kind":"file","path":...} or {"kind":"sdr"}
             if c.get('kind') == 'file' and c.get('path'):
                 self.play_file(str(c['path']))
@@ -2024,14 +2567,28 @@ class Receiver:
                 'gain': self.gain(), 'gains': self.gains(), 'rates': self.rates(), 'dev': self.dev(), 'devs': self.devs_cache,
                 'amp': bool(s.get('amp')), 'step': s['step'].get(self.mode), 'set': {k: s[k] for k in (
                     'agc', 'deemph', 'stereo', 'rds', 'tone', 'pitch', 'zoom', 'rate', 'ppm', 'bias', 'dcblock', 'fft', 'fps', 'avg',
-                    'hang', 'wfmin', 'wfmax')}, 'rate': self.rate(), 'rds': self.rds_state(),
+                    'hang', 'wfmin', 'wfmax', 'engine')}, 'rate': self.rate(), 'rds': self.rds_state(),
                 'centre': self.centre, 'direct': self.direct,
+                # The IQ tee, so the hub can confirm what it asked for actually happened rather than
+                # assuming it: the path while HD Radio is being fed, None otherwise.
+                'iq': self.iq_path,
+                'engine': self.engine, 'enginewhy': self.engine_why, 'enginewant': s.get('engine'),
                 'src': ('IQ recording ' + self.src_file['name']) if self.src_file else DEVICES[self.dev()]['name'] + (' (made-up signals)' if FAKE or SIM else ''),
                 'lv': lv, 'locked': [i for i, f in enumerate(self.freqs) if f in locked][:300], 'err': self.err, 'msg': self.msg,
                 'favseq': self.doc.get('seq'), 'stlock': self.stlock, 'rec': self.rec_state(), 'remote': self.remote_state(),
                 'srcfile': ({k: self.src_file[k] for k in ('name', 'centre', 'rate', 'secs')} if self.src_file else None),
-                # the names the page used before v2 (the header line)
-                'band': g.get('id'), 'blabel': g.get('name'), 'chl': it['n'] if it else '', 'index': self.index}
+                # the names the page used before v2 (the header line). The band's name is only told when the
+                # dial is actually inside it: tuning 162.400 by hand with the FM list still chosen used to put
+                # "FM broadcast" in the header beside a weather channel.
+                'band': g.get('id'), 'blabel': g.get('name') if self.in_band() else '',
+                'chl': it['n'] if it else '', 'index': self.index}
+
+    def in_band(self):
+        """Is the dial inside the chosen list? Within half a step of one of its channels counts as inside."""
+        if not self.freqs:
+            return False
+        near = min(abs(f - self.f) for f in self.freqs)
+        return near <= max(self.s['step'].get(self.mode) or 0, 1000) / 2.0
 
     def write_state(self):
         p = os.path.join(self.rt, 'listen.json')
@@ -2039,12 +2596,39 @@ class Receiver:
             json.dump(self.state(), fh, separators=(',', ':'))
         os.replace(p + '.tmp', p)
 
+
+    def watchdog(self):
+        """The loop below touches self.beat every pass. If it stops, say so and go.
+
+        GNU Radio allocates each block's buffer by attaching a guard segment of shared memory to find a free
+        region, detaching it, and attaching the real one twice inside it - and between the detach and the
+        attach the region belongs to nobody. This process runs about sixty threads, so now and then another
+        one takes the region first: shmat returns EINVAL, the block throws std::bad_alloc in its own thread,
+        and starting the flowgraph never finishes. Measured on the kit at roughly 2% of attempts while sixty
+        threads were mapping memory, and never when the machine was quiet. Nothing here can fix the race -
+        this build of GNU Radio has no other allocator compiled in - but a receiver that stops answering
+        while the page goes on showing its last picture is the worst way to meet it. Better to say what
+        happened and stop, so the page says the radio stopped and it can be started again.
+        """
+        while True:
+            time.sleep(min(2.0, WEDGED / 4.0))
+            late = time.time() - self.beat
+            if late > WEDGED:
+                sys.stderr.write(
+                    "digi-listen: the receiver stopped answering %.0f s ago, most likely while starting a\n"
+                    "flowgraph (GNU Radio's buffer allocation can lose a race on a busy process). Stopping so\n"
+                    "it can be started again rather than sitting here looking alive.\n" % late)
+                sys.stderr.flush()
+                os._exit(3)
+
     def run(self):
         sock_path = os.path.join(self.rt, 'listen.sock')
         try:
             os.unlink(sock_path)
         except OSError:
             pass
+        self.beat = time.time()
+        threading.Thread(target=self.watchdog, daemon=True).start()
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         sock.bind(sock_path)
         os.chmod(sock_path, 0o600)
@@ -2058,7 +2642,9 @@ class Receiver:
                         if not self.command(json.loads(data.decode('utf-8', 'replace'))):
                             break
                         self.err = None if self.err and self.err.startswith('bad command') else self.err
-                    except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError) as exc:
+                    except SdrHung:
+                        raise                     # the dongle itself: only a power cycle helps
+                    except Exception as exc:      # naming six was a list of the mistakes already made
                         self.err = 'bad command: %s' % exc
                 except socket.timeout:
                     pass
@@ -2066,7 +2652,9 @@ class Receiver:
                     while self.rig.q:
                         try:
                             self.command(self.rig.q.popleft())
-                        except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError) as exc:
+                        except SdrHung:
+                            raise
+                        except Exception as exc:
                             self.err = 'remote: %s' % exc
                 self.measure()
                 if not FAKE and time.time() - self.fresh_at > STALE:
@@ -2091,6 +2679,7 @@ class Receiver:
                         self.audio = None
                 if self.save_at and time.time() > self.save_at:
                     self.save_settings()
+                self.beat = time.time()
                 if time.time() - last_write > 0.25:
                     self.stlock = self.flow.stereo_check() if self.flow is not None else None
                     self.write_state()

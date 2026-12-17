@@ -6,11 +6,23 @@ that otherwise live in a PortaPack, a Flipper Zero and a dozen desktop programs.
 
 ![Spectral's home screen: sixteen tiles, from Listen, Ham radio, Scan all and Radar to Mesh, Wi-Fi, Network and Index, with the SDR, mesh, GPS and Wi-Fi status along the top](docs/images/home.png)
 
-It is a Python page server (`share/radio_hub.py`) on `127.0.0.1:8090` and a single page (`share/index.html`),
-with small helpers for the parts that need root. The page server listens on the kit only. Web Access
-(`bin/digi-phone-web`) serves the same app over HTTPS to a phone or laptop on the adapters you choose, and only while
-it is open in Settings; the rest of the time that port answers with an "off" page. The receiver's remote control and
-sound stream are off until you turn them on.
+> **Alpha.** This release is the first with Spectral's own window, and it is an alpha: it runs all day on the
+> kit it was built on, it has not run anywhere else, and things will move. Take it as something to try and
+> report on, not something to depend on.
+
+Spectral is two parts. **The window** (`native/`) is a Qt Quick program drawn for the uConsole's panel and
+driven by the D-pad; it is what you look at. **The page server** (`share/radio_hub.py`) on `127.0.0.1:8090` is
+the radio: it owns the SDR and every decoder, and the window asks it for everything. Small helpers cover the
+parts that need root. The page server listens on the kit only. Web Access (`bin/digi-phone-web`) serves the
+same radio to a phone or laptop over HTTPS, on the adapters you choose and only while it is open in Settings;
+the rest of the time that port answers with an "off" page. The receiver's remote control and sound stream are
+off until you turn them on.
+
+> **The browser face on the kit is deprecated.** Spectral began as a single page (`share/index.html`) shown in
+> a browser on the kit's own screen; that is what 0.1.0 and 0.2.0 were, and it is how the screenshots below
+> used to be taken. The window replaces it. The page itself is **not** going away - it is what Web Access
+> serves to your phone or laptop, and it is still maintained for that - but on the kit's own screen the window
+> is what Spectral is now, and the browser face will stop being updated.
 
 ## What is in it
 
@@ -39,21 +51,26 @@ frame before you send it. The Index says how each one was checked.
 
 ## Screenshots
 
-These come from the made-up kit the page tests run against (`test/README.md`): the ships, tags and receiver are
-simulated, and the police systems are public FCC licence records near Denver.
+Taken on the kit, from the window, with the radios on: the FM receiver, the transceiver face, the radar's
+Bluetooth listen, the AIS catch and the mesh. **The names in them have been replaced** - the kit's own network
+and the station the receiver identified - because a screenshot of a working radio otherwise says where its
+owner lives. Nothing else is touched: the signals, counts, waterfall and levels are what the kit heard. The
+Ships picture is the exception and is drawn against the stand-in server (`native/tests/fakehub.py`) with
+invented vessels, because a live AIS map is a map of the kit's own doorstep; its map tiles are blank for the
+same reason.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/listen.png" alt="The Listen screen tuned to 162.550 MHz NFM, NOAA weather channel WX7, with the tuning controls on the left and a spectrum and waterfall of the weather channels"><br>Listen on the NOAA weather channels, with the spectrum and waterfall.</td>
-<td width="50%" valign="top"><img src="docs/images/radar.png" alt="The Radar screen: a sweep with nearby tags on the left, and a Bluetooth tracker's card on the right, marked high confidence: away from its owner for three minutes and heard at three places, with Ring, Watch, Snooze and Ignore buttons"><br>Radar with a tracker's card open: away from its owner and heard at three places.</td>
+<td width="50%" valign="top"><img src="docs/images/listen.png" alt="The Listen screen tuned to 104.100 MHz WFM: the tuning rows on the left, and on the right the station name and RDS text, a spectrum trace and a dense green waterfall of a broadcast FM signal"><br>Listen on an FM broadcast station, with RDS, the spectrum and the waterfall.</td>
+<td width="50%" valign="top"><img src="docs/images/radar.png" alt="The Radar screen: the dial on the left with Bluetooth and tracker marks at their estimated distances, and on the right the nearest tag at 11.7 m, four tags, twenty-five Bluetooth devices and the list of what is nearby"><br>Radar: four trackers and twenty-five Bluetooth devices around the kit, passively.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/police.png" alt="The Police screen listing P25 trunked sites near Denver by distance, with their tower and channel counts"><br>Police: P25 sites near the GPS fix, from the FCC licence list.</td>
-<td width="50%" valign="top"><img src="docs/images/ships.png" alt="The Ships screen: made-up AIS vessels on an OpenStreetMap map of Monterey Bay, with a list of the ships, their speeds and the age of each report"><br>Ships: AIS on an OpenStreetMap map.</td>
+<td width="50%" valign="top"><img src="docs/images/ham.png" alt="The Ham radio screen as a transceiver face: a large frequency readout, an S-meter, and a row of soft keys for VFO, mode, band, step, shift, tone, squelch, volume and memory, with the transmit key showing that no transmit radio is fitted"><br>Ham radio: the transceiver face. Receive works on the RTL-SDR; the key waits for a transmit radio.</td>
+<td width="50%" valign="top"><img src="docs/images/mesh.png" alt="The Mesh screen with Meshtastic on the air: the chats list on the left with the public channel, and the conversation on the right"><br>Mesh: MeshCore and Meshtastic in one screen, on one LoRa radio.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/index.png" alt="The Index open on the Transmit group, with Check a frame selected: it builds the samples and has rtl_433 decode them, and nothing is transmitted"><br>The Index, open on the transmit tools.</td>
-<td width="50%" valign="top"><img src="docs/images/phone.png" alt="Two phone screens over Web Access: the home screen's tiles in two columns, and Radar with the nearest tag 1.5 m away, each with Back, Home and Stop radio buttons along the bottom"><br>Web Access on a phone: the home screen and Radar.</td>
+<td width="50%" valign="top"><img src="docs/images/wifi.png" alt="The Wi-Fi screen: the sniffers and audit tools listed on the left, each marked as asking first, with an explanation of each one on the right and the note that the audit tools are lab and permission only"><br>Wi-Fi: the sniffers and the audit tools, each of which asks before it runs.</td>
+<td width="50%" valign="top"><img src="docs/images/ships.png" alt="The Ships screen: invented AIS vessels on a map, with a list of the ships, their speeds and the age of each report"><br>Ships: AIS on a map. Invented vessels, for the reason above.</td>
 </tr>
 </table>
 
@@ -64,15 +81,27 @@ On a uConsole with the AIO V2 board, running Rex's Debian 13 (Trixie) image:
 1. Download the package and install it with its dependencies:
 
    ```
-   curl -LO https://github.com/stephenbuildsstuff/spectral/releases/download/v0.1.0/spectral_0.1.0_all.deb
-   sudo apt install ./spectral_0.1.0_all.deb
+   curl -LO https://github.com/stephenbuildsstuff/spectral/releases/download/v0.2.0/spectral_0.2.0_all.deb
+   sudo apt install ./spectral_0.2.0_all.deb
    ```
 
    It also adds Spectral's apt repository, so later versions come with `sudo apt update && sudo apt upgrade`.
 2. Run `spectral-setup`. It checks the board and lists what each screen still needs, with the line that adds it.
 3. Open Spectral from the applications menu (it is under Internet or Network), or run `digi-radio open`.
 
-0.1.0 is a pre-release: it has been tested on Debian 13, but not yet on a uConsole.
+**0.3.0 is a source release**: the newest built package is 0.2.0, above, and a 0.3.0 package will follow once
+the window has been built somewhere other than the kit it was written on. Until then, install 0.2.0 for the
+page server and its helpers, then take the 0.3.0 source for the window:
+
+```
+sudo apt install cmake g++ qt6-base-dev qt6-declarative-dev qt6-svg-dev
+cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build -j2
+native/build/spectral-native            # the page server must already be running
+```
+
+It wants Qt 6.6 or newer and is built and run daily on Qt 6.11. On the kit that build takes about four minutes.
+`native/README.md` has the rest, including cross-building.
 
 The package sets itself up for the user who installs it (`sudo spectral-setup --user NAME` changes that). The
 board itself is set up by its own package, `hackergadgets-uconsole-aio-board`, which is in Rex's repository and
@@ -94,12 +123,18 @@ build the package. The repository is `https://stephenbuildsstuff.github.io/spect
 
 ## Status
 
-Spectral has been developed on one kit and is in daily use there. The Debian package (0.1.0) is new: it has been
-built, installed, upgraded and removed on a clean Debian 13 system, and the app served from it, but it has not yet
-been installed on a uConsole running Rex's image. Reports are welcome.
+**0.3.0 is an alpha**, and the first release with Spectral's own window. The window has been built and run only
+on the kit it was written on - a ClockworkPi uConsole with the CM4, on Kali, with Qt 6.11 - where it runs all
+day. It has not been built anywhere else. The page server underneath it has been in daily use far longer, and
+the Debian package has been built, installed, upgraded and removed on a clean Debian 13 system.
 
-A few features call helper programs that are not in this repository (`digi-monitor` for monitor mode, `digi-range`,
-`digi-jobvault`); those features report the missing program instead of working.
+The browser face (`share/index.html`) is deprecated on the kit's own screen, as said at the top, and kept for
+Web Access.
+
+A few features call helper programs that are not in this repository (`digi-monitor` for monitor mode,
+`digi-range`, `digi-jobvault`); those features report the missing program instead of working.
+
+Reports are welcome, and most useful if they say which kit, which image and which Qt.
 
 ## Using it lawfully
 
@@ -141,9 +176,8 @@ good place to start.
 
 Spectral is free, and it is made by one person with more ideas than money. If it has earned a place on your
 uConsole, please subsidize my dreams: [sponsor me on GitHub](https://github.com/sponsors/stephenbuildsstuff), or use
-the Sponsor button at the top of this page. Sponsorships pay for the tools Spectral is built with, starting with the
-Claude subscription that writes much of the code alongside me, and buy the evenings that turn "what if" into the next
-release.
+the Sponsor button at the top of this page. Sponsorships pay for the tools Spectral is built with, and buy the
+evenings that turn "what if" into the next release.
 
 ## Security
 
@@ -158,5 +192,3 @@ version. See `LICENSE`. Data and methods that come from other projects are liste
 `THIRD_PARTY.md`.
 
 Copyright (C) 2026 Stephen Paul.
-
-Much of the code was written with Claude, Anthropic's AI model, working with the author; the commits say so.
