@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Remote control (Gqrx's rigctl subset) and the UDP sound stream, with GNU Radio on made-up signals (cloud workspace
 only); Hamlib's own rigctl (model 2, NET rigctl) as the client."""
 import os

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txlib's modulations beyond OOK: CW, FSK, AFSK, FM and I/Q replay.
 
 These are checked by MEASURING the waveform - the tone a Morse dit actually sits on, the two frequencies an FSK

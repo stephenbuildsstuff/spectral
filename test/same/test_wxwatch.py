@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The page server's weather watch (off the kit, no radio): made-up alert sound handed to it as the receiver's
 sound tap would. On and off, what its state says, the alerts kept in a private file with the watch's own on/off,
 and a new server picking both up. Run: python3 test/same/test_wxwatch.py"""

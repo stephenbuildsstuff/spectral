@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral: the Wi-Fi audit (transmit) runner. Run as root by the page server (sudo -n digi-wifi-audit).
 # Stock Kali transmit tools (aireplay-ng / airodump-ng / wifite / mdk4), ungated for the operator's hand-use; the
 # operator picks the target off the Wi-Fi scan on the kit. The runner keeps a time cap and an on-kit audit log.

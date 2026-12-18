@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """Writes qml/index.json from the index's one source of truth, build397/entries.py, so the native window's
 Index screen holds the same table as the web page's. Run it after editing that file:

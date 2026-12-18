@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """rxlib.py: the receiver's favorites, groups and band presets (the radio app's Lists panel), and the receiver's
 settings with their choices.   (Spectral, 17 Nov 2026)
 

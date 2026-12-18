@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The real OP25, run against the adapter: does what the gate decides actually decide what is HEARD?
 
 Everything else under test/dmr drives the gate and the adapter with stand-ins. This starts OP25's own

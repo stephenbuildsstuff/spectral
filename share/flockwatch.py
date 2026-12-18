@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-flock: the radar's Flock probe watch. Listen only: it never transmits.
 
 It puts the built-in Wi-Fi into monitor mode (digi-monitor start; the Wi-Fi leaves its network), hops 2.4 GHz channels

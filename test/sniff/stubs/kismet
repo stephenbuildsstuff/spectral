@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # TEST STUB (off the kit): answers on 127.0.0.1:2501 like Kismet's page; logs its arguments
 import http.server, signal, sys, time
 open('/tmp/kismet-stub.args', 'w').write(' '.join(sys.argv[1:]) + '\n')

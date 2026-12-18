@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Files screen in a real browser at the kit's size: folders with counts, the listing, the detail pane
 reading a text file over /api/file, the delete confirmation being honest about what it does, and the D-pad."""
 import os

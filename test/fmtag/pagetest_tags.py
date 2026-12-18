@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Trackers through the kit's own page server and screen: the owner state where you can see it, and every
 refusal the beep has to make. Run test/fmtag/setup_tags.sh first.
 

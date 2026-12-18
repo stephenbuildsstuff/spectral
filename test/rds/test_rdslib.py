@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """rdslib on its own (no radio, no GNU Radio): made-up stations as half-bit symbols, in odd-sized pieces, with noise,
 flipped polarity, a lost half-bit and one-bit errors; the decoder must find the station's name, text, type and time.
 Run: python3.12 test_rdslib.py"""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-radio's keeper (made on the kit, 11 Dec 2026): it runs the page server and starts it again when it dies on
 its own (the kernel killed it for memory on 10 Dec), but not after a stop on purpose, not when another server holds
 the port, and not more than five times in ten minutes. The page server is stood in for by short Python processes."""

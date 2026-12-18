@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST ONLY (cloud workspace, as root): made-up radio frames into the stub monitor interface. The stub digi-monitor
 makes wlan0mon as one end of a veth pair; frames sent on the other end (wlmon-peer) arrive on wlan0mon, where
 digi-flock listens. Sends, every 0.5 s: a Flock-like camera's wildcard probe (with the camera's IE pattern), a

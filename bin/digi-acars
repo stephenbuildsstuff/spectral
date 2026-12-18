@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # ACARS: the short text messages airliners and ground stations send each other on VHF. Decoded by acarsdec,
 # which was built from source on this kit (job 405) because Debian does not package it.
 #

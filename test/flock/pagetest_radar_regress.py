@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """(The buttons are pressed as the D-pad's A key does: activate(). A mouse click on a toggle runs it twice, as before.)
 The radar screen without Flock (the usual v2 stub room; off the kit): nothing of Flock shows while it is off, the
 Tags only and Wi-Fi filters, a device's details, the Sensing question; no page errors. Run after test/rx/setup.sh

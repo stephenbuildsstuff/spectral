@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """subghz: parsing rtl_433's pulse analyzer, naming the encoder family, and the one finding that matters -
 does the code repeat. Synthetic analyzer output only; no radio and no client data.
 

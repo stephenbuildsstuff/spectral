@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The second pager lift through the kit's own page server and screen (job 412).
 
 A two-tone page can be synthesised, so it is: a real I/Q recording with one pair and one long tone in it,

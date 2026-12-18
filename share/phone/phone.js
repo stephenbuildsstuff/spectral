@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 /* Spectral on the phone (job 363): added to the kit's own page by digi-phone-web. A touch bar for what the kit's B and Y
    buttons do, the views below a header that may wrap, the waterfall slowed to suit the Bluetooth link, and back to
    pairing if the kit forgot this phone, or the "off" page when phone access is closed from the kit. */

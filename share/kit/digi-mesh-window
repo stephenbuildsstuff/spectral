@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral: the desktop's Mesh icon. MeshCore and Meshtastic now live on the radio app's Mesh page
 # (chats, nodes, map, settings, and the switch for the radio): this opens it there.
 R=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/digi-radio

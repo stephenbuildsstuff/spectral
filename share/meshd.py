@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Spectral: the mesh engines behind the radio app's Mesh page, one per mesh, each in its own Python:
 
   /opt/digitalis/meshcore/venv/bin/python meshd.py meshcore       MeshCore: the uConsole MeshCore client's engine

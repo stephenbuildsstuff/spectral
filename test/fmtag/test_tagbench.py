@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-tagbench off the kit: reading the room, spotting the flip, and refusing to claim more than it saw.
 
 The tool itself transmits nothing and takes no radio, so what is worth testing hard is the ARITHMETIC and

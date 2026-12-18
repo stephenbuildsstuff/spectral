@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """mdc.py off the kit: the framing, both block codes, the encoder, the decoder and its error correction.
 
 Where the reference library is available (the build box, in /tmp/mdc-work) the tests that compare against it

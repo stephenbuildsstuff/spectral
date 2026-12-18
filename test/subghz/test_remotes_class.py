@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-radio's Remotes class: the thing that turns rtl_433's analyzer log into what the screen lists.
 
 The bug this exists to pin down: it originally waited for a LATER package before consuming a block, so a single

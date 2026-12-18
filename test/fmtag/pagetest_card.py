@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The tracker card on the radar, through the kit's own page server and screen.
 
 Run test/fmtag/setup_tags.sh first: a stub room with trackers in every state, and the walking GPS stub, so

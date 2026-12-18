@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """A quality pass over every card of Spectral's window, run by the machine rather than by eye.
 

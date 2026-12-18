@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """MDC-1200 through the kit's own page server and screen: the transmit row, the check, and a recording read.
 
 The recording is built here, in the test, from mdc.py's own encoder modulated into FM - never on the kit, and

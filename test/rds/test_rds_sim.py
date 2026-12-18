@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """RDS in the receiver (digi-listen.py) with GNU Radio on made-up signals (off the kit): a stereo station
 with RDS (wfmr) through the whole path (FM on the made-up air, the receiver's channel, the RDS branch, rdslib), mono
 and stereo, other sample rates, the carrier a little off, RDS off and on, another station, the remote control's RDS

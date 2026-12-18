@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral: MeshCore stays off during customer jobs (its adverts are public). When a job-... network comes up, the
 # radio app's MeshCore engine lets go of the radio (it keeps the history) and the old MeshCore window is stopped.
 [ "$2" = "up" ] || exit 0

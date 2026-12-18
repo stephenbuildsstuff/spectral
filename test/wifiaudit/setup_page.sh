@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Cloud page-test setup for the Wi-Fi Audit (transmit) rows (ungated): installs the root wrapper + stub transmit tools,
 # then runs the base radio setup (which installs the patched radio_hub/index + wifiaudit.py, the monitor-stub veth, and

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Wi-Fi audit runner's Save capture and failure reasons (made on the kit, 11 Dec 2026): a failed run says why,
 with MAC addresses masked and quoted names dropped; each run's tool output is kept, root only, the newest 30; the
 newest handshake capture in memory is copied into the job vault and nowhere else. Made-up names and addresses."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """families: build a fixed-code frame from its ENCODER FAMILY - by its named fields, not by typing microseconds.
 
 What was already here. `txlib.replay_capture` rebuilds a capture from its own sliced bits and its own measured

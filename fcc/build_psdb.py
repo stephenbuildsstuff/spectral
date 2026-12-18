@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """build_psdb.py: the radio app's list of public-safety radio sites, from the FCC's public licence database.
 (Spectral, 17 Nov 2026)
 

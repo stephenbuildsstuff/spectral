@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Mesh screen against the stand-in server (tests/fakehub.py). Made-up meshes, nodes and messages;
 there is no radio behind the server, so nothing here is sent anywhere: what the screen asks is read back.

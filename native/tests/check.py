@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native window, end to end, against the made-up kit (test/rx/setup.sh): never on a real kit.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral (job 362): keep the kit joined to the operator's iPhone over Bluetooth (its Personal Hotspot), and tell the radar's
 # Bluetooth listener how the link is. Off switch: touch /etc/digitalis/phone-link.off (or disable this service).
 [Unit]

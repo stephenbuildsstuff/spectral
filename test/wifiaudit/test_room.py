@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Spectral 0.2.1 (off the kit, no radio): a Wi-Fi audit run cannot fill what it writes to (11 Dec 2026: a capture
 filled /run and the kit's Remote Help could not start). The runner does not start a run, and stops one early, when
 its capture folder, its run folder, /tmp or the kit's free memory is under its floor; the tools work in the capture

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """wifiaudit end to end (off the kit, no radio): the ungated run/stop daemon driving stand-in tools. These are stock
 Kali tools, ungated for hand-use; the runner keeps the time cap, the on-kit log and a clean stop (tree-kill). There is
 no signed-scope gate here any more. Run: python3 test_wifiaudit.py"""

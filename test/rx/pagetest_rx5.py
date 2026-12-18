@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Settings tab's radio choice at the kit's page size (off the kit, the made-up receiver with the HackRF
 taken as plugged in): the Radio row and its menu, the HackRF's amp, rates and gains, a radio that is not plugged in,
 the arrows back to the RTL-SDR."""

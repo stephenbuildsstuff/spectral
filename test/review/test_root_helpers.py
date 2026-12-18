@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The two root helpers the review of 9 Dec 2026 found could be turned on the kit itself. Nothing is transmitted.
 
   * the Wi-Fi audit runner (run as root) appended to a log in the kit user's home: that user could point the log's

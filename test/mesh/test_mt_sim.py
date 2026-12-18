@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Two Meshtastic engines (meshd.py meshtastic), each the one API client of a simulated meshtasticd (-s), with the
 simulated radio's packets bridged between them: node info, channel and direct messages with ACK, unread and notes,
 node actions, channels, settings and the kit rules. Off the kit."""

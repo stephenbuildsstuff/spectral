@@ -186,9 +186,14 @@ how to report a problem.
 
 ## Licence
 
-Spectral is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
-License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
-version. See `LICENSE`. Data and methods that come from other projects are listed, with their licences, in
-`THIRD_PARTY.md`.
+Spectral is MIT licensed - see `LICENSE`.
+
+One part is not: `share/dv/` is loaded into OP25's own process as a trunking module, so it carries OP25's
+licence (GPL-3.0-or-later) and says so in its own headers. The rest of Spectral only reads the JSON it writes.
+
+Versions up to and including the commit tagged `last-gpl-3.0` - which covers the releases v0.1.0, v0.2.0 and
+v0.3.0-alpha - are GPL-3.0-or-later, and stay that way for anyone who already has them.
+
+Data and methods that come from other projects are listed, with their licences, in `THIRD_PARTY.md`.
 
 Copyright (C) 2026 Stephen Paul.

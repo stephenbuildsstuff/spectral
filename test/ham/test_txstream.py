@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txstream off the kit: the three modulators are right (their own demodulators read the audio back), and the
 push-to-talk engine behaves - the key, the dead-man, the time-out, one transmission at a time, the audit log, and
 every refusal. The radio is a stand-in that keeps every sample; the microphone is a function returning audio.

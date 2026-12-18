@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The radar's Monitor button (job 355) on the kit's page sizes (off the kit): the real page server, the real digi-flock
 on the stub monitor interface (a veth) with injected frames, and the presence-listener stub.
 Monitor asks first; monitor mode lists every Wi-Fi device it hears (access points with their names, the others as

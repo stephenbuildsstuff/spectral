@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """samerx (off the kit, no radio): SAME weather and emergency alert headers read from made-up sound. The test
 makes its own bursts (47 CFR 11.31: 520.83 baud, 2083.3/1562.5 Hz, low bit first, sixteen 0xAB then the header,
 three times), so the decoder is checked against the rule, and against multimon-ng's EAS decoder where that is

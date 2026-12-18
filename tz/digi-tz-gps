@@ -1,5 +1,5 @@
 #!/opt/digitalis/tz/venv/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-tz-gps: the kit's timezone follows the GPS.   (Spectral, job 347, 18 Nov 2026)
 
 Every minute it asks gpsd where the kit is. With a 2D fix or better it looks up the timezone of that place offline

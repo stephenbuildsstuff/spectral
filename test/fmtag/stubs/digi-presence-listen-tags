@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): the presence listener's output for a made-up room with trackers in
 every state the screen has to tell apart.
 

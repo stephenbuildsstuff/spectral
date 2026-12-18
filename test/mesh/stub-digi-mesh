@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Off the kit: stands in for the kit's digi-mesh (sudo). Meshtastic is the simulated meshtasticd "A" (its
 # pidfile stands in for the service); MeshCore is the radio app's engine (SIGUSR1 lets go of the radio).
 FLAG=/run/user/30033/digi-radio/mesh-mc.onair

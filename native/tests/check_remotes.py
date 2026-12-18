@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Remotes screen against the stand-in server (tests/fakehub.py). Made-up codes, made-up remotes.
 Nothing here can reach a radio: the stand-in server has none, and no frame in this file is ever put on the air.

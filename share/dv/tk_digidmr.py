@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stephen Paul
+#
+# NOT MIT, unlike the rest of Spectral, and deliberately so: OP25 loads this file into its own
+# process as a trunking module, which makes it a derivative of a GPL-3.0 program. It is offered
+# under OP25's own licence. The rest of Spectral only reads the JSON this writes, and is MIT.
 """tk_digidmr: the piece of Spectral that sits inside OP25 and decides which DMR timeslot OP25 may voice.
 
 OP25 loads one "trunking module" by name and hands it every message its framers produce. This is ours, for a

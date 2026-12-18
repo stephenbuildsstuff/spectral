@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Where Spectral is installed, and whose desktop it serves.
 
 Two layouts. The Debian package puts the app in /usr/share/digi-radio and its commands in /usr/bin and /usr/sbin; the

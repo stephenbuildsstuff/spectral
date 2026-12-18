@@ -1,5 +1,5 @@
 #!/usr/bin/make -f
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral's package. Everything goes under /usr; the commands and modules tell this layout from the hand install's
 # /usr/local one by where they are, so the same files serve both.
 D := debian/spectral

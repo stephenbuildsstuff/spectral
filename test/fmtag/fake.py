@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """A stand-in for BlueZ: one tracker built to the Apple/Google draft, one AirTag near its owner, and a
 lamp that is not a tracker at all. Every address, key and payload here is invented.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """hammic off the kit: the microphone reader, driven by a stand-in capture command that emits a known tone instead
 of a real USB microphone. It must read blocks back as floats, pace to real time by blocking, end cleanly at EOF,
 and survive the microphone not being there at all.

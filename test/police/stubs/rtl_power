@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): rtl_power -f lo:hi:bin ... out.csv, made-up levels: a floor near -50 dB and
 strong carriers on 773.94375, 856.9875 and 859.9875 MHz (as if those control channels were heard)."""
 import random, sys, time

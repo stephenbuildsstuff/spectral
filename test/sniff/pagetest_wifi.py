@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Wi-Fi screen's sniffers at the kit's size (847x424 at 1.5, then 853x480), driven with the keys only.
 Made-up Wi-Fi (DIGI_SNIFF_FAKE in the test digi-sniff), real tcpdump on the test network, stub Kismet and Wireshark.
 Run inside the test kit's network namespace: ip netns exec nkit python3 pagetest_wifi.py"""

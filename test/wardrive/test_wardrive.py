@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """wardrive off the kit: the format against what WiGLE published, the channel maths against the published
 channel plans, and the survey's own behaviour - including what it does with no fix, which is the case that
 decides whether this file is worth having.

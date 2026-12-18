@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Wi-Fi screen against the stand-in server (tests/fakehub.py). Made-up networks and clients; no Wi-Fi
 adapter, no sniffer and no radio is behind the server, so nothing is ever put on the air by this file: what the

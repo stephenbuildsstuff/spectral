@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 356 (off the kit): Spectral's maker list (every IEEE block size, most specific first), Apple and Microsoft model
 words, and access points' own WPS model (from the scan list and from Monitor). Made-up devices only.
 Run: python3 test_makers356.py"""

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): gpspipe for a kit that is WALKING.
 
 A 3D fix that moves east at about 1.4 m/s from a made-up start, worked out from the wall clock - so each fresh

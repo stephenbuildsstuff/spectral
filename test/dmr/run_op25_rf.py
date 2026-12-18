@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The real OP25 again, but this time through its DEMODULATOR, with the configuration digi-radio writes.
 
 run_op25.py hands OP25 a file of symbols, which is exact and repeatable but goes round the part that has to

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """keeloq: reading and building Microchip KeeLoq (HCS200/HCS300) remote frames.
 
 WHAT THIS IS FOR. KeeLoq is the hopping-code encoder inside a very large share of car fobs, gate remotes and

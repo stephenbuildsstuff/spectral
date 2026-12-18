@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-radio: the uConsole's radio tools, receive only.   (Spectral, the radio app: v2 16 Nov 2026)
 
   digi-radio open              show or hide the radio app (the Select key): listening, the general scan, the AirTag

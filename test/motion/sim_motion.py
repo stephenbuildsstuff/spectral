@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Simulated room for motion.py: a still room, then someone walks about, then stands in the way, then leaves.
 The Wi-Fi level is quantised to 1 dB like the kit's; Bluetooth devices hop between 3 channels (each a few dB apart)."""
 import os

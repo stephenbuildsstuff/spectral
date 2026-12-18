@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """radio_hub's Flock option (off the kit). FlockWatch runs digi-flock on made-up frames (DIGI_FLOCK_FAKE) and keeps
 only the matches; the radar tags its own devices from their names and adverts (+20 for a Bluetooth sign while a Wi-Fi
 sign was heard in the last minute); the details. The one-at-a-time rules are checked by the page test.

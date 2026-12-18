@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """SSTV and the KISS endpoint through the kit's own page server and screen."""
 import json, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright

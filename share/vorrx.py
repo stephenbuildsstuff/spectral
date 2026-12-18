@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """vorrx: the bearing from a VOR station, worked out from the receiver's own AM sound.
 
 A VOR beacon (108-117.95 MHz, AM) carries two 30 Hz tones that a receiver compares:

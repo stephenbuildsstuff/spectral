@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """selfcheck: the kit proving, on the kit, that its own radio tools still work.
 
 Every decoder and encoder in Spectral has tests - in the cloud, against synthetic signals, before it is deployed.

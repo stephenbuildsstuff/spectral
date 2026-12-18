@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 344: maps that only partly load (stephenbuildsstuff's photo: Aircraft showed one corner tile until he backed out and reopened).
 Cause: show() makes the Leaflet map 30 ms after the screen opens; if the tool is not running yet, the map's box is hidden
 (display:none) and Leaflet records a size of 0, so when the tool starts and the box appears it lays out tiles for the old

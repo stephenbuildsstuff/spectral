@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """wardrive: what was heard and where - the survey log, in the format the wardriving tools already read.
 
 WHAT THIS IS FOR. Walk or drive a site and write down every Wi-Fi network and Bluetooth device you pass,

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): the presence listener's output for a made-up street corner with Flock-like
 devices, for the radar's Flock option. Ordinary devices (a Find My tag, an Apple device, a Samsung phone) and made-up
 Flock signs: a "Penguin-" advert with maker ID 0x09C8, an "FS Ext Battery" name, Raven services, a service only in the

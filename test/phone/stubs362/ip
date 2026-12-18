@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 import json, os, sys
 st = json.load(open(os.environ['STUBSTATE'])); a = ' '.join(sys.argv[1:])
 if a == '-4 -o addr show':

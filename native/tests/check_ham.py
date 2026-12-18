@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Ham radio screen against the stand-in server (tests/fakehub.py). No radio is involved and nothing
 can transmit: the stand-in only writes down what the screen asks for. What is checked is the push-to-talk key's

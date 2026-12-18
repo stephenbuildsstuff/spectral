@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 357 (off the kit): an access point on an address it set itself (stephenbuildsstuff's Ubiquiti AP showed as "private (random:
 phones change it often)" with no maker). Its maker: a brand's own vendor tag in its beacons; else the maker block its
 address was made from (unique match), sure when another network of the same access point is heard; nothing for a phone

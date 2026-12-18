@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The PortaPack utilities folded into Settings: App Manager, Stopwatch, Rand Pwd, Hard Reset, and the SoC
 temperature. These are in Spectral rather than left to the desktop because Spectral runs full screen on a D-pad -
 if it is the field interface, dropping to a terminal is not an answer."""

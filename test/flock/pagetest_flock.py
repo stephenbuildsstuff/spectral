@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The radar's Flock option on the kit's page sizes (off the kit): the real page server with a presence-listener stub
 holding Flock-like devices, and the real digi-flock on the stub monitor interface (a veth) with injected frames.
 Flock off: no tags. On (Bluetooth + Wi-Fi addresses): Flock rows first, weak signs grey after them (a switch hides

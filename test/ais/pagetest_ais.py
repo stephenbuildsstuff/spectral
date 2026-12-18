@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Ships screen at the kit's page size (off the kit; AIS-catcher is a stand-in that prints made-up NMEA):
 the home tile, Start ships, the list and the map markers, the top bar, and Y stopping it."""
 import os

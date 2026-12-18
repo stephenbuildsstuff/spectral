@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The page server's HAM key and a few request checks, end to end over HTTP (review, 9 Dec 2026).
 
 The fault this is here for lived in the page server, not in a library: it started the microphone capture, then asked

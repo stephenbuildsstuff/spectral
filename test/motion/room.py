@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STAND-IN (off the kit): a made-up room. Writes a /proc/net/wireless-like file 10 times a second with a
 kit0 level that follows the scene in /tmp/spectral-test/scene: still | walk | far | stand."""
 import random, time

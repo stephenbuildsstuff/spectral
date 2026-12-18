@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The framed transmit modes through the kit's own page server and screen.
 
 The one that matters: "Check it" for APRS runs direwolf ON THE KIT and reports what it heard, so the frame is

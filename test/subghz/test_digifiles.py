@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digifiles: the Files screen's backend. Mostly this tests what it REFUSES - a file browser reachable from a
 page is exactly the thing that leaks a filesystem if the path handling is sloppy.
 

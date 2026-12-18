@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """radio_hub: Spectral's page server and helpers.   (v2 16 Nov 2026)
 
 Imported by digi-radio for `digi-radio _serve`, which runs as the desktop user. The page and everything

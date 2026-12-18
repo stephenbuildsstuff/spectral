@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Made-up radio frames for the Flock tests: radiotap + 802.11 probe requests, beacons and probe responses."""
 
 def m(s): return bytes.fromhex(s.replace(':', ''))

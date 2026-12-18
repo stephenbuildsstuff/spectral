@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stephen Paul
+#
+# NOT MIT, unlike the rest of Spectral, and deliberately so: OP25 loads this file into its own
+# process as a trunking module, which makes it a derivative of a GPL-3.0 program. It is offered
+# under OP25's own licence. The rest of Spectral only reads the JSON this writes, and is MIT.
 """dmrgate: which DMR timeslot may be heard - decided from the call's own link control, and from nothing else.
 
 WHY THIS EXISTS. The kit already follows P25 with OP25, and the same OP25 frames DMR: two timeslots on one

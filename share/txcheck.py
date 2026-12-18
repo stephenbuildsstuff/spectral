@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txcheck: decode a frame we are about to transmit, with a receiver that knows nothing about us.
 
 Everything on the transmit side has so far been checked against itself - the published symbol string for

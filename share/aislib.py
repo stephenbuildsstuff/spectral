@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """AIS for the radio app's Ships screen: what ships, aids to navigation and base stations broadcast on 161.975 and
 162.025 MHz, as the NMEA lines (!AIVDM) a decoder such as AIS-catcher writes. Receive only. Sentences (checksum,
 multi-part reassembly), the 6-bit payload, message types 1-3 and 18/19 (positions), 5 and 24 (names, call signs,

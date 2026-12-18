@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Off the kit: the made-up kit's mesh: a stand-in digi-mesh (sudo for kali), two simulated meshtasticd nodes
 # (A for the kit, B for "bob"), and bob's two engines (MeshCore over a made-up air to the kit's engine, Meshtastic on

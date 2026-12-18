@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """IQ Trim on the Rec tab: the envelope, the suggested cut, and the copy it writes. Synthetic recordings only."""
 import math, os, struct, subprocess, sys, wave
 from playwright.sync_api import sync_playwright

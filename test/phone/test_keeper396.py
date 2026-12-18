@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 396 (off the kit): the other half of a failed join - the phone is THERE and will not share its hotspot.
 
 That case is the one that shows on screen: the link comes up, the phone drops it a second later, and the desktop

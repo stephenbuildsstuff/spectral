@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Spectral 0.2.1 through the page (off the kit; stand-in tools, the monitor stand-in): where a handshake capture
 goes. Vault shut: memory, and the page says Save capture keeps one. Vault open on a vault that never held a capture
 (11 Dec 2026, the case that filled /run): the sniff folder is made, the capture goes there and ends up the desktop

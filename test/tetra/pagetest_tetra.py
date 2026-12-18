@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TETRA through the kit's own page server and screen. Receive only; the recording is built here, in the
 test, from bursts osmo-tetra's own builder made - never from anybody's real traffic."""
 import os

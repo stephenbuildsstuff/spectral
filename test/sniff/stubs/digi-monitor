@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # TEST STUB (off the kit): a veth named wlan0mon in this network namespace stands in for nexmon's monitor interface
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
 case "${1:-status}" in

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """SSTV: the timings against pysstv, segment for segment, and the picture back out of our own samples.
 
 pysstv is a separate implementation of the same published modes. It is not on the kit, so the comparison here

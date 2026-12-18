@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 356 on the kit's page size (off the kit): the radar names makers and models better. The real page server with the
 Flock-corner stub listener (AirPods Pro 2 opening their case, a Windows laptop's beacon, a scanned NETGEAR access point
 that names itself in WPS) and the real digi-flock in Monitor with injected frames (a TP-Link router answering a probe

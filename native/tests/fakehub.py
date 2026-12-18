@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """A stand-in for Spectral's page server, for screens the made-up kit has no data for (the scan has no sweep
 there). It answers /api/state from a JSON file the test rewrites, hands out a token in its page as the real one

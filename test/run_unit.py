@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Run Spectral's unit tests: every test/*/test_*.py and the mutation tests (test/*/mutate*.py), one at a time.
 
     python3 test/run_unit.py               all of them

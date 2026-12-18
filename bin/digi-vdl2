@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # VDL Mode 2: the digital link that has largely replaced ACARS over VHF - position, weather and ATC data
 # alongside the same airline messages. Decoded by dumpvdl2, built from source on this kit (job 405) with
 # libacars, which is what turns the frames into readable messages.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The decoder-apps row: what is installed, how it says to feed them, and that it starts them."""
 import glob, os, sys
 from playwright.sync_api import sync_playwright

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 367 (off the kit): after the Web Access edits, every kit view at the kit's page size (854x480) still has no page
 scroll, Settings still scrolls inside its panel (job 366) and keeps the focused Web Access row and its hint in view, and
 there are no page errors. Run after test/flock/setup_flock.sh."""

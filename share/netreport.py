@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """netreport: a draft report from one case of the radio app's Network screen.   (Spectral, 16 Nov 2026)
 
 write(case_folder) makes report.html in the case folder: a plain page that prints well. body(case_folder) gives the

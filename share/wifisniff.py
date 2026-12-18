@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """wifisniff: the radio app's sniffers, run as root through digi-sniff.   (Spectral, 16 Nov 2026)
 
 LAB ONLY (run-book 4): the practice range and our own networks, until stephenbuildsstuff changes the rule. Each start and stop is

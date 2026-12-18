@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Off the kit. The made-up kit, with the REAL OP25 (the rig's build, at the kit's commit) behind the
 # Police screen's DMR channel: digi-radio dv starts it exactly as on the kit, except that the "radio" is a file

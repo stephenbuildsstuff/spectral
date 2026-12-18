@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Cloud page-test setup for the radar's Flock option: the Flock files, the real digi-flock wrapper (its monitor mode
 # comes from the stub digi-monitor: a veth named wlan0mon) and a presence-listener stub with Flock-like devices; then

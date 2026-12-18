@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 359 (off the kit; stephenbuildsstuff: "Does the radar differentiate movement in environment and it moving (gps)?" then "Please").
 motion.py on a simulated room in simulated time: the GPS says when the kit itself is carried (a steady walking pace):
 "kit moving", nothing counted as movement around it, a movement that began just before is taken back, and the room is

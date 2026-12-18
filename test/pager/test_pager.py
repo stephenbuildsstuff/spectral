@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The second pager lift: FLEX and 2-Tone receive, and the SAME alert headers (job 412).
 
 FLEX and EAS are multimon-ng's decoders, not ours - what has to be tested here is that we invoke them and

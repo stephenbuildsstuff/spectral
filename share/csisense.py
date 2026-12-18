@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-csi: Wi-Fi sensing for the radar. The built-in Wi-Fi listens to the router with the nexmon_csi firmware.
 (Spectral, 17 Nov 2026)
 

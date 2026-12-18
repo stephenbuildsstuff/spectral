@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Signal Hunter on the Scan all screen: a threshold, what is new since you started, and the log."""
 import sys
 from playwright.sync_api import sync_playwright

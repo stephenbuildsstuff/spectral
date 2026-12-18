@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """A fake rtl_tcp device, so a live-receiver feature can be tested without a receiver.
 
 rtl_433's `-S` (keep the raw samples of each signal) writes nothing when it reads from a FILE - its own help

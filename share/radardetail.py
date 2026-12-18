@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """radardetail.py: what the radar knows about one device, in words, for its details on the kit's screen.
 (Spectral, 17 Nov 2026)
 

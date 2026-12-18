@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The presence listener v2's parsing, on made-up input (off the kit): HCI LE advertising reports with two
 beacons, and an iw scan dump with three access points (WPA2 + WPS, WPA2/WPA3 80 MHz with BSS load, open)."""
 import os

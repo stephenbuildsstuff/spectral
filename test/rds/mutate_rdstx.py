@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Break rdstx.py (and the band_ok hook in txlib.py) on purpose, one way at a time; test_rdstx.py must notice each.
 
 Same rule as the other mutation lists: the tests must pass with NO fault applied first, or "caught" means nothing.

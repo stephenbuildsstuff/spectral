@@ -5,6 +5,12 @@ Source: https://github.com/stephenbuildsstuff/spectral
 
 Files: *
 Copyright: 2026 Stephen Paul
+License: Expat
+
+Files: share/dv/dmrgate.py share/dv/tk_digidmr.py
+Copyright: 2026 Stephen Paul
+Comment: OP25 loads these into its own process as trunking modules, which makes them derivatives of a
+ GPL-3.0 program, so they carry OP25's licence rather than the Expat licence the rest of Spectral uses.
 License: GPL-3.0-or-later
 
 Files: share/radar-names.json

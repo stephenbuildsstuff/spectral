@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txlib: the radio-agnostic transmit path for Spectral - host-side I/Q synthesis fed to SoapySDR.
 
 This is the TRANSMIT half of the sub-GHz work. It is the answer to "recompile the PortaPack transmit tools": the

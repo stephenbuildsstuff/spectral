@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Settings screen against the stand-in server (tests/fakehub.py). Made-up kit readings. The point of
 most checks: the kit's own switches go to the kit with the page's confirms, and the rows that are only this

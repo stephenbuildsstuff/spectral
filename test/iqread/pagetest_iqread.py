@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Reading a recording back as a remote, through the kit's own page server and screen.
 
 The real test is the Security+ one: a recording of presses goes in, and what comes back out names the remote

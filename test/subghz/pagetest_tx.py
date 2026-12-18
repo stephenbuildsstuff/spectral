@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Transmit from the Remotes screen. There is no transmit-capable radio on this kit, so the point of this test
 is that every path refuses for the right reason, says so plainly, and never pretends something went out."""
 import json

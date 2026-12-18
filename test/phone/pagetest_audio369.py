@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 369 (off the kit): the "Listen here" control on the Listen screen (Web Access only). It shows only under the Web Access
 layer, plays /api/audio on THIS device with a device-local volume, and stops when the receiver stops or you leave Listen.
 Audio is stubbed (headless can't play); the MP3 chain itself is covered by test_audio369.py. Run after setup_flock.sh."""

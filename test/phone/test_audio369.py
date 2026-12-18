@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 369 (off the kit): receiver audio to a browser. The AudioHub turns the receiver's UDP sound into one MP3 stream (ffmpeg)
 and fans it out; it runs only while a browser is listening. Also: the companion's stream opener relays a live stream."""
 import os

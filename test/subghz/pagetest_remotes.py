@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Remotes screen in a real browser at the kit's own size: the Home tile opens it; a press shows up with its
 code and a fixed/rolling badge; the detail pane gives the finding, the encoder, the frame and the flex spec; a second
 different code at the same length is marked CONFIRMED rolling and an identical one CONFIRMED fixed; the band picker

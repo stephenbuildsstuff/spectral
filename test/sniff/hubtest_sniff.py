@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The hub's sniffer actions with the page's own token: what is refused, and that nothing runs after a refusal."""
 import json, re, sys, time, urllib.request, urllib.error
 B = 'http://127.0.0.1:8090'

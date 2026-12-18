@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """brands: transmit frames for specific, named devices - built from a published protocol and checked against it.
 
 The sub-GHz transmit engine (`txlib`) can key any OOK frame. What it cannot do is know what a particular remote

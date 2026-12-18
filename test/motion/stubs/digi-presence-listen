@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): the presence listener's output for a made-up room: 12 still Bluetooth devices
 (each hops between 3 channels a few dB apart) and one Find My tag; walk or far in the scene file shakes some of them."""
 import json, random, select, sys, time

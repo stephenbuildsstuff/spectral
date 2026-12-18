@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """RDS for the receiver (RBDS, its North American form): what FM broadcast stations send beside their sound, on a
 57 kHz subcarrier at 1187.5 bits a second. Receive only. GNU Radio brings the subcarrier down to 0 Hz and filters it
 (one block, so the CM4 wakes few threads); the rest is here, with numpy on a few hundred milliseconds at a time

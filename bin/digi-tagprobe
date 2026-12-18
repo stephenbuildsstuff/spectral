@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-tagprobe: look at a separated tracker that is in your hand, and - only when told to - write to it.
 
 WHY THIS EXISTS. An AirTag speaks Apple's own MFi Find My Network Accessory Protocol, whose non-owner

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """One DMR channel, through the kit's own page and its page server, with the REAL OP25 behind it.
 
 Run test/dmr/setup_dv.sh first. It starts the made-up kit with OP25 (the rig's build, at the kit's commit) and

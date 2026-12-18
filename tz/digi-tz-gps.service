@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 [Unit]
 Description=Spectral: the timezone follows the GPS (digi-tz-gps)
 After=gpsd.socket gpsd.service time-sync.target

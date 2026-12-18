@@ -45,10 +45,10 @@ adds behaviour adds a test for it, and a change to an encoder or decoder keeps i
 
 - One change per pull request, saying what it does and how you checked it: on a real kit, in the made-up kit, or
   with the tests.
-- Every source file starts with the line `SPDX-License-Identifier: GPL-3.0-or-later`, in its language's comment form.
+- Every source file starts with the line `SPDX-License-Identifier: MIT`, in its language's comment form.
 - Comments and messages in plain words: what the code does and why.
 - If an AI assistant wrote part of a change, say so in the commit message, as Spectral's own commits do.
-- By contributing, you agree that your contribution is licensed under the GNU GPL version 3 or later, like the rest
+- By contributing, you agree that your contribution is licensed under the MIT licence, like the rest
   of Spectral.
 
 ## Security problems

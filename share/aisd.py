@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """aisd: the Ships tool's other half. Reads the NMEA lines (!AIVDM) a decoder writes on its standard output (digi-radio
 runs `AIS-catcher ... -o 1 | aisd.py DIR`), keeps the vessels heard (aislib.Ships) and writes DIR/ships.json once a
 second for the radio page, as readsb writes aircraft.json. Receive only; nothing leaves the kit.

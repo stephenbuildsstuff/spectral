@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 391: the Mayhem card is gone, and nothing went with it.
 
 Job 373 put the PortaPack's 124 apps on a reference card. The capability has since been built into the real

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Selective call, DTMF and POCSAG - every one read back by multimon-ng, which we did not write.
 
 The tone tables are the part that cannot be taken on trust: all sixteen symbols of all seven families are

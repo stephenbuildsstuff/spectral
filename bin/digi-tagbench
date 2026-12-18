@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-tagbench: watch the trackers in the room and say the moment one of them separates from its owner.
 
 WHY THIS EXISTS. stephenbuildsstuff, 2 December 2026: "Also I have a few tags of my own I would like to test without

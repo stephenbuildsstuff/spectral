@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """RDS TX off the kit: the station builds, rdslib's OWN receiver reads it back after a real FM-demodulate, the
 pilot is where it should be, the deviation stays inside the broadcast limit, the FM band opens for RDS alone, the
 power ceiling holds, and every refusal is there.

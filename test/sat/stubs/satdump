@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """A stand-in for SatDump in the cloud tests (no radio): `satdump live PIPELINE OUTDIR ... --timeout N` waits a few
 seconds (DIGI_SAT_STUB_SECS, default 6) instead of N, then writes two small PNG 'pictures' into OUTDIR/MSU-MR and
 ends; the arguments go to OUTDIR/args.txt."""

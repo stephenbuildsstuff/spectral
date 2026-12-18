@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Stephen Paul
 //
 // Spectral's native window: a proof of concept with two screens, Home and Listen.

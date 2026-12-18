@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Checking a frame from the screen: nothing transmitted, no radio opened, and the result read back in words."""
 import json, sys, urllib.request
 from playwright.sync_api import sync_playwright

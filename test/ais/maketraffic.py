@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Made-up AIS traffic as NMEA lines with times (seconds, a tab, the line), for the Ships tests: vessels moving along
 straight tracks off a made-up coast, their names and types, a buoy and a coast station. No real vessel is meant.
 python3 maketraffic.py OUT [seconds] [ships]"""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Security+ 1.0, both directions - and the part that matters: rtl_433's own decoder reading back what we built.
 
 The patents give no worked example, so our encoder is checked against a whole second implementation (rtl_433's

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 362 (off the kit): digi-presence-listen v3 with a stand-in HCI socket and a made-up clock. It scans all the time
 with no phone link, half the time when the keeper says "linked", pauses while "connecting" (but not on a stale file), sets
 its scan up again after 10 s without a beacon (as when the kernel switched it off), keeps passing beacons on, and switches

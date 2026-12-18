@@ -1,6 +1,6 @@
 # Data, methods and programs from other projects
 
-Spectral's own code is under the GNU GPL, version 3 or later (`LICENSE`). This file lists what came from elsewhere.
+Spectral's own code is MIT (`LICENSE`), apart from `share/dv/`, which lives inside OP25's process and carries OP25's licence. This file lists what came from elsewhere.
 
 ## Data included in this repository
 

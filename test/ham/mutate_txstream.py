@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Break txstream.py on purpose, one way at a time; test_txstream.py must notice each. The safety of a live,
 open-ended transmission is the dead-man, the time-out and the key, so those are the faults that matter most.
 

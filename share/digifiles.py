@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digifiles: the Files screen's backend - the operator's own captures, recordings and notes, reachable without
 leaving Spectral.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """psnear.py: police, fire and EMS radio near the kit, for the radio app's Police screen.   (Spectral, 17 Nov 2026)
 
 The sites come from ps-us.sqlite (or the older ps-tx.sqlite): the FCC's public licence database (ULS, private land

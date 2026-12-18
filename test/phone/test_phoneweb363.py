@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 364 (off the kit): digi-phone-web's two gates and full access, without a network. Pairing (as in 363); the kit
 password for phone login (create, check, PBKDF2 not plaintext, 0600, lockout); a paired phone is NOT full until it logs
 in; a full phone's commands are forwarded with the sensitive ones noted (names only); do_GET/do_POST gating with a fake

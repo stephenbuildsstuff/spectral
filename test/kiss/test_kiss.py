@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The KISS endpoint, both directions, against kissutil - a client that ships with direwolf and that we did
 not write. The framing arithmetic is checked on its own first, because an escaping bug is invisible until a
 frame happens to contain 0xC0."""

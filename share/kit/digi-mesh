@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral: which mesh has the LoRa radio, one at a time: Meshtastic (meshtasticd) or MeshCore (the radio
 # app's MeshCore engine, run by the desktop user as a companion: no repeating, no position, no telemetry answers; the old MeshCore
 # window counts too). MeshCore is refused while a customer job network (job-...) is up: its adverts are public.

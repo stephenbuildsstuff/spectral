@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Scan all screen and its Hunt, against the stand-in server (tests/fakehub.py): the made-up kit has no
 sweep. The scan's data is made up here; what the screen asks the server to do is read back from the stand-in.

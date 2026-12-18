@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Police screen's talkgroup tally: clear, encrypted or mixed, from the calls OP25 reports.
 
 OP25 is stood in for by a few lines of HTTP server that answer its "update" command the way OP25's own web

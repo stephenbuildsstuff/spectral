@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """rdstx: a made-up FM-broadcast station carrying RDS, for the bench - the 19 kHz pilot and the 57 kHz RDS data,
 frequency-modulated onto an 88-108 MHz carrier. 88-108 MHz ONLY, and nothing else on this kit transmits there.
 

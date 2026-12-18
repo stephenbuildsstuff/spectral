@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Satellites screen at the kit's page size (off the kit: made-up orbits, a made-up pass 45 s after the
 page server starts, and a SatDump stand-in that writes two small pictures): the tile, the pass list, Auto record and
 its elevation, the recording started on its own at the pass, the pictures and the viewer, and deleting them.

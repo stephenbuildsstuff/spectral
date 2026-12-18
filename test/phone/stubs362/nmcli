@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 import json, os, sys, time
 S = os.environ['STUBSTATE']; st = json.load(open(S)); a = sys.argv[1:]
 open(os.environ['STUBLOG'], 'a').write('nmcli %s | state file: %s\n' % (' '.join(a), open(os.environ['LINKSTATE']).read().strip() if os.path.exists(os.environ['LINKSTATE']) else '-'))

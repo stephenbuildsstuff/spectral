@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-flock (flockwatch.py) on made-up frames (off the kit; DIGI_FLOCK_FAKE replaces the radio): only Flock matches
 come out, everything else is dropped; repeats are rate-limited; stop and EOF end it; it refuses a busy radio.
 Run: python3 test_flockwatch.py"""

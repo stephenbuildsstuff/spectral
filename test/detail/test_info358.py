@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 358 (off the kit; stephenbuildsstuff: "we need all available information possible on these different devices when scanning and
 selecting"; he approved probe names, the network a device is on, device names and access points' serial numbers).
 Made-up frames only. Run: python3 test_info358.py"""

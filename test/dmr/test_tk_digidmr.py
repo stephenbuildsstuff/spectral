@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """tk_digidmr off the kit: the adapter that sits inside OP25, driven here by a stand-in for OP25.
 
 dmrgate's own tests cover the rule. These cover the part that turns the rule into something that actually

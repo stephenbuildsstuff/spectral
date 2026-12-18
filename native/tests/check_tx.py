@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The seven transmit tools that were the last of Remotes' Transmit menu: OOK Brute, the modes with a frame,
 RDS, Security+ 1.0, KeeLoq, selective call / pagers / MDC-1200, and the KISS TNC. Against the stand-in server

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """A stand-in SoapySDR with one transmit-capable device, for tests. It is not a radio: writeStream counts what it is
 handed and waits as long as a radio at that sample rate would take to send it."""
 import sys

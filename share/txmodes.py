@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txmodes: the transmit modes that are a FRAME on top of an engine txlib already has.
 
 txlib can key OOK, shift FSK, make Bell 202 audio, frequency-modulate audio and key Morse. What it does not do

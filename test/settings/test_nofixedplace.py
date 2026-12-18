@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 347 unit checks (off the kit): no fixed place in the hub. PsNear.position: GPS fix -> 'gps' (and saved as the last
 fix), no fix + a last fix -> 'last', no fix and none saved -> None (was the shop's coordinates). The Police snapshot
 without a position says nopos; satellites without a position have no passes and src 'none'; the band table has no

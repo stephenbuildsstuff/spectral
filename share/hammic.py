@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """hammic: the kit's microphone as blocks of audio for the HAM transmit key (txstream).
 
 The transmit engine takes a `mic` function returning the next block of audio. This provides it: a capture process

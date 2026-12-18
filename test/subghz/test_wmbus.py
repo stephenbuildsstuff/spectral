@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Wireless M-Bus on the Sensors screen: the band, the sample rate rtl_433 asks for, and the page's buttons.
 
 rtl_433 already carries the decoders (its protocols 104-107), so this is a band and a rate, not a new tool. Its

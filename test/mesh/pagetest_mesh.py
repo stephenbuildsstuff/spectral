@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Mesh page at the kit's screen size (off the kit): the made-up kit's two engines and "bob" on the
 other side (MeshCore over a made-up air, Meshtastic on a second simulated node). Switching the radio, chats both ways
 on both meshes, unread and toasts, nodes, settings with the kit rules, packets, QR codes, the desktop's Mesh icon.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """What a test needs that is not part of this repository, and what it does when that is missing.
 
 A test that cannot run here prints one line starting with SKIP and the reason, and exits with 77, the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """tetra: reading a TETRA downlink out of a recording. RECEIVE ONLY, and network metadata rather than voice.
 
 WHAT THIS IS AND WHY IT WAS STUCK. TETRA is the European trunked radio standard. The Spectral Index has had

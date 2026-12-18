@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Cloud page-test setup for the tracker screen: a presence-listener stub with trackers in every state, then
 # the base radio setup. Undo with test/fmtag/teardown_tags.sh.

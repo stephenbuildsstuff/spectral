@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 359 on the kit's page size (off the kit): the radar's MOVEMENT line when the kit itself moves. The real page with
 made-up movement-layer states rendered directly (the server side is test_kitmove.py). Run with the page server up."""
 import os

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Ops mode (made on the kit, 5 Dec 2026): `digi-phone-link --ops N` keeps the tether persistent for N minutes. While
 it is on, a phone that refuses its hotspot is tried again every ACTIVE_RETRY seconds and never given up on, a phone
 that is away is tried at least that often, and the keeper does not start in its quiet "one try after a restart"

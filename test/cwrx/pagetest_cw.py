@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Morse RX end to end: the kit's sound tap, the decoder, the state, and the Listen row and pane.
 
 The made-up kit's receiver does not really stream sound, so this test plays the part of the receiver: it sends

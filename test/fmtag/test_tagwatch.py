@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """tagwatch off the kit: how long a tag has been away, where it has been heard, how sure we are, and the
 three ways you can silence one.
 

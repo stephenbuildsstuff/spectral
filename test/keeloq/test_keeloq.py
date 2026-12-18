@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """keeloq.py off the kit: the frame from Microchip's own field widths, the timing and button order measured
 against rtl_433, and the thing it must keep refusing to claim - that it can open anything."""
 import os

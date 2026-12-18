@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -u
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-phone-link: keeps the kit joined to the operator's iPhone over Bluetooth (job 362, 19 Nov 2026; job 396, 1 Dec 2026).
 
 Runs as a service (digi-phone-link.service, root). When the NetworkManager connection "iPhone Bluetooth" exists (the

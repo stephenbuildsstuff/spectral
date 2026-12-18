@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The kit-side pieces around the DMR gate: the hub's reader, the licence list, and the configuration OP25 is given.
 
 The hub does not trust the gate's state file any further than it has to: it is somebody else's process

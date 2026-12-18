@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """epirb: reading a 406 MHz distress beacon - EPIRB, ELT or PLB - out of a recording. RECEIVE ONLY.
 
 WHAT THIS IS AND IS NOT. A 406 MHz beacon is a distress alert: a maritime EPIRB, an aviation ELT or a

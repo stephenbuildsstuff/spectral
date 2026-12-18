@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 # Cross-build for the kit (arm64) on a Debian 13 x86 machine with multiarch:
 #   dpkg --add-architecture arm64 && apt install crossbuild-essential-arm64 qt6-base-dev:arm64 \

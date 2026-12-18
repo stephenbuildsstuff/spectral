@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # cloud test stand-in for wifite: records argv and its working folder, sleeps so 'stop' has something to kill.
 # DIGI_WA_STUB_HS=1: like Wifite, it leaves a handshake in hs/ of its working folder (and says so). No radio touched.
 echo "$(date +%s) wifite $* (in $(pwd))" >> "${DIGI_WA_RUN:-/tmp}/stub.log"

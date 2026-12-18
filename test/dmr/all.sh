@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Everything behind the DMR channel, in one go (cloud workspace). About twelve minutes: three of the runs
 # start the real OP25 many times over. Exits 1 if any part fails.

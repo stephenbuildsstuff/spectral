@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the checkout this script is in
 # Cloud page-test setup for the survey (WardriveMap): a presence-listener stub with a made-up street, a gpspipe
 # stub for a kit that is walking, and then the base radio setup. DIGI_WD_NOFIX=1 for the no-fix case.

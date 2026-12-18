@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Build Spectral's maker list (macmakers.tsv.gz) from the IEEE Registration Authority's public registers.
 
   python3 build-macmakers.py RAWDIR OUT.tsv.gz

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """netscan: the scans behind the radio app's Network screen.   (Spectral, 16 Nov 2026)
 
 Scans the IP network this kit is connected to by Wi-Fi or Ethernet (or the practice range, when its link is

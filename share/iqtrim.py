@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """iqtrim: where the signal actually is in a recording, and a trimmed copy of it.
 
 The PortaPack's IQ Trim exists because a capture is mostly silence: you hold the record button, press the fob,

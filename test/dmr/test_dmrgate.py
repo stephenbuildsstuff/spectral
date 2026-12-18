@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """dmrgate off the kit: the gate that decides which DMR timeslot may be heard.
 
 What is worth testing hard here is the direction it fails in. A slot must be CLOSED unless a call has proved

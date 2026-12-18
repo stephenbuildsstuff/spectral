@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """What the first kit's December 2026 changes put on the page, off the kit at the kit's page size: the Tailscale
 and ARTEX window rows in Settings are left out where their helpers are not installed and shown where they are; the
 Wi-Fi screen has Save capture and Job vault rows; a drive window shows its banner and the server refuses a scan

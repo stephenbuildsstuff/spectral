@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txstream: the HAM card's transmit KEY - a streaming transmission held up while the key is down, not a finished
 burst like everything else on the Transmit screen. Push to talk: FM or SSB voice from a USB microphone, or CW
 keyed from the card. Ends the instant the key is released, the page goes away, or a time limit is reached.

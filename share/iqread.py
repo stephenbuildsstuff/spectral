@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """iqread: read a raw recording back as a remote - the analyser and the named decoders, over a file.
 
 WHY THIS EXISTS. The Remotes screen listens live and reports what it hears, but it keeps only the result: the

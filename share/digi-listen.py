@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-listen: Spectral's own receiver. Receive only.   (v2 17 Nov 2026)
 
 Started by `digi-radio listen` as the desktop user. One SDR, one channel heard at a time, on any frequency the SDR

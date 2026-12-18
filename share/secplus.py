@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """secplus: Chamberlain / LiftMaster / Craftsman **Security+ 1.0** - the garage-door remote, both directions.
 
 WHERE THIS COMES FROM, and why it is not a port. stephenbuildsstuff's decision of 1 Dec 2026 was to work the protocol out

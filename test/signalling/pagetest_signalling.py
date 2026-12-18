@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Selective call, DTMF and coaster pagers through the kit's own page server and screen.
 
 The claim: multimon-ng, which we did not write, reads back the digits or the pager message we built - and it

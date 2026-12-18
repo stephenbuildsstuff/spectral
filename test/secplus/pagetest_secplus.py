@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Security+ 1.0 through the kit's own page server and screen.
 
 The claim being tested is the one that was false yesterday: a frame built on the kit for a chosen remote and

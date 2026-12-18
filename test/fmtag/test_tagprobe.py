@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-tagprobe off the kit: how it chooses a tag, and the three ways it says no.
 
 The choosing is the part worth testing hard. This tool WRITES in its second mode, and the thing standing

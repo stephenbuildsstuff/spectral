@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The native Radar screen against the stand-in server (tests/fakehub.py). Made-up devices, tags and movement;
 what the screen asks of the server is read back. Nothing here can transmit: there is no radio behind the server.

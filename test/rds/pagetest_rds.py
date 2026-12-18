@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """RDS on the Listen dial at the kit's page size (off the kit, the made-up receiver: its RDS is canned):
 the line under the badges in WFM (name, programme type, call letters, text), gone in NFM and when RDS is off in
 Settings, and a new favorite named after the station."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The survey through the kit's own page server and screen, with a stub listener on a made-up street and a stub
 GPS that walks. Run test/wardrive/setup_wd.sh first (it installs both stubs and starts the page server).
 

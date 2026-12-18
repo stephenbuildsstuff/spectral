@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Two MeshCore engines (meshd.py meshcore) talking through the real protocol code (openhop-core) over a made-up air
 (UDP on this computer): adverts, contacts, direct messages with ACK, the Public channel, a hashtag channel, a private
 channel, the kit rules (no telemetry answers), renaming, going off the air. Off the kit."""

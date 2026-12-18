@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Stephen Paul
 """The five tools that read the receiver's own sound, on Listen's Settings tab: the fox hunt, Morse, the sound
 shape, the VOR bearing and the door to the decoder apps. Against the stand-in server (tests/fakehub.py).

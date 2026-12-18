@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Lists panel's editing at the kit's page size (off the kit, the made-up receiver): a new band through the
 list menu, a new list, moving a favorite to it, locking out, deleting, renaming and deleting a list, picking the
 nearby police list, PageDown and the help."""

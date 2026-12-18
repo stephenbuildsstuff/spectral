@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-phone-web: Spectral in a browser on another device ("Web Access"; job 363; full access 364; Ethernet 367).
 
 Serves on up to two adapters chosen in the kit's Settings, over HTTPS with the kit's own certificate, port 8090. With

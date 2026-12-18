@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """aislib against pyais (an independent AIS library, off the kit): pyais encodes, aislib decodes, and the
 other way round, for the types the Ships screen uses; multi-part sentences, bad checksums, the vessel table.
 Run: python3 test/ais/test_aislib.py (needs pyais)"""

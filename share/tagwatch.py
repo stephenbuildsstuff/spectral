@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """tagwatch: is this tracker following me - how long it has been away from its owner, where it has been
 seen, and how sure we are.
 

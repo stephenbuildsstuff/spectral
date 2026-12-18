@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """spectral-setup: get a uConsole ready for Spectral, and say what is still missing.
 
   spectral-setup                      what is set up and what is missing, screen by screen (no changes; no root needed)

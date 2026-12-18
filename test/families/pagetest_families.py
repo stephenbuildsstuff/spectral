@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The family paths, end to end through the kit's own page server and in a real browser.
 
 Server side: /api/brands carries the family shapes; tx_check builds a frame and lets rtl_433 read it back;

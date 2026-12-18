@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """wifiaudit: the root runner for the radio app's Wi-Fi audit (transmit) actions - targeted deauthentication, WPA
 handshake capture, Wifite, and mdk4 deauth/beacon floods. These are stock Kali tools; on this kit they are UNGATED for
 hand-use (the operator picks a target off the Wi-Fi scan on the kit screen). There is no signed-scope check here.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """406 MHz distress beacons, against the specification's own worked examples.
 
 The anchor is Annex B of C/S T.001: it gives both generator polynomials AND a worked example for each, so the

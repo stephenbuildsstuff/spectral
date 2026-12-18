@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Reading a raw recording back as a remote: what it accepts, what it refuses, and whether it finds the frame.
 
 The end-to-end check builds a recording that looks exactly like one of the kit's own - the same name shape, the

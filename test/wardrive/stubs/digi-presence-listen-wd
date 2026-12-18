@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): the presence listener's output for a made-up street, for the survey.
 
 Six access points covering every security case the log has to spell correctly - WPA2 personal, WPA2

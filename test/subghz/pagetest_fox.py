@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Fox hunt, the waterfall palettes and the audio test."""
 import sys
 from playwright.sync_api import sync_playwright

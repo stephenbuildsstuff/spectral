@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The radar screen's movement layer at the kit's size (847x424 at 1.5, then 853x480), with a made-up room.
 Run inside the test kit's network namespace: ip netns exec nkit python3 pagetest_motion.py"""
 import os

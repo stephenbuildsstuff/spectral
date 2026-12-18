@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 347: no fixed place in Spectral (stephenbuildsstuff: "no fixed location or mention of my personal location"). Off the kit, kit
 page size, /api/state stubbed. Maps: with no GPS fix and no saved fix they open on the whole world, then move to the kit
 when a fix arrives; with only the GPS's last fix they open there. Police: without a position it says it is waiting for

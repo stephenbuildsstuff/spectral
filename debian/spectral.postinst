@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 set -e
 if [ "$1" = configure ]; then
     # The desktop user, its sudo rules for the helpers, and the user Web Access runs as: the user already set, else

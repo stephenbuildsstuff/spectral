@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """subghz: the sub-GHz survey layer for Spectral - what an unknown remote-control signal is, and whether its code
 repeats.
 

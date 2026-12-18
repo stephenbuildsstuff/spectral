@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Break ookbrute.py (and the stop in txlib.py) on purpose, one way at a time; the tests must notice each.
 
 For this tool the refusals ARE the design, so a test that lets a missing refusal through is the fault that

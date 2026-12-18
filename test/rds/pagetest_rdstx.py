@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """RDS TX on the kit's own page server and in a real browser at the kit's size (854x480).
 
 Server side: /api/brands carries the RDS band, PTY list and the 15.239 rule; tx_check builds the station and reads

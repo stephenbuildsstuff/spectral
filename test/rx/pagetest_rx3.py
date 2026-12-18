@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Rec tab at the kit's page size (off the kit, the made-up receiver writes silent WAV files): record sound,
 skip silence, the list, play, delete; record IQ, open it in the receiver, back to the SDR."""
 import os

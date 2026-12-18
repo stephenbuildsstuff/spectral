@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The transmit modes that are a frame on an engine: APRS, RTTY and push-to-talk voice.
 
 The two that have a protocol to agree about are checked against implementations we did not write - direwolf for

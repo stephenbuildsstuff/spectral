@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Listen screen v2 at the kit's page size (off the kit, the made-up receiver): it opens straight on the
 receiver, the Tune rows, typing a frequency, the mode menu, the Lists panel (tune, edit, ★ add, other list), the
 Settings rows, the waterfall, and the keys."""

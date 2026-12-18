@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 367 (off the kit): Web Access over Ethernet, in a real browser, through the companion's real follow-the-links mode
 (digi-phone-web with no --bind, as kali) on the container's own wired interface. It finds where it serves from
 serving.json, then: only the Ethernet and phone-link addresses (never Wi-Fi) are listed; the Ethernet one is HTTPS with

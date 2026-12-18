@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """satlib on its own (off the kit, made-up orbits): TLE checksums and names, the passes (order, times,
 elevation, direction, day or night), the orbit data's age, and fetch_tle keeping the last file when fetching fails.
 Run: python3 test/sat/test_satlib.py (needs the ephem module)"""

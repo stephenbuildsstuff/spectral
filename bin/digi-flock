@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral, 18 Nov 2026: the radar's Flock probe watch - listen only, never transmits (run by the radio app as root
 # through sudo). Help: digi-flock -h
 case "$0" in /usr/local/*) S=/usr/local/share/digi-radio ;; *) S=/usr/share/digi-radio ;; esac   # beside this copy

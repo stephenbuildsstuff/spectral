@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """signalling: calling ONE unit or ONE pager - selective-call tone sequences, DTMF, and POCSAG.
 
 WHAT THIS IS FOR. Two jobs that look different and are the same shape. A venue's two-way radios signal each

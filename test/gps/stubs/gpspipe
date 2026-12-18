@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # stand-in for gpspipe: a receiver with no fix that hears a few weak satellites (synthetic)
 import sys, time, json
 def ck(b):

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 362 (off the kit): digi-phone-link's steps with NetworkManager, ip and ping stood in for. Nothing to join without the
 connection or with the off switch; joining with the radar told "connecting" first; backing off when the phone is not
 there (20 s, 20, 30, 30, 60, 60, then every 2 minutes) and saying so once; linked: "linked" for the radar, a ping every

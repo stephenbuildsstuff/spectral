@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 339: "Kit" renamed "Settings" (stephenbuildsstuff). Off the kit, at the kit's page size (854x480 full screen, 847x424 windowed,
 scale 1.5). Checks: the header control reads "⚙ SETTINGS" and fits beside worst-case chips without overflow or wrap;
 the status text keeps room; the home footer says "⚙ Settings"; keypad flow unchanged (Up from the top row reaches it,

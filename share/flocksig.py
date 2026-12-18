@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """flocksig: signs of Flock Safety ALPR cameras and their accessories (Raven gunshot sensors, battery modules) in what
 they send over the air. Listen only. Used by the radar's Flock option: Bluetooth adverts and Wi-Fi network names come
 from the presence listener; Wi-Fi probe requests and beacons come from digi-flock (monitor mode).

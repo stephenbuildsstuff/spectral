@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Fixed-code families: the named-field build and edit, and rtl_433 reading back exactly what we built.
 
 The interesting test is the last block. Our encoder's frames go to a file and rtl_433 - which knows nothing

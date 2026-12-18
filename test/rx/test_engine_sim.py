@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The receiver (digi-listen.py v2) with GNU Radio on made-up signals (off the kit): each mode decodes its
 test transmitter to the expected tone, settings rewire without reopening, scanning and lists work.
 Run: python3 test_engine_sim.py"""

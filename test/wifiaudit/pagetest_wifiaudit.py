@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Wi-Fi Audit (transmit) rows at the kit's page size (off the kit; stub tools, monitor-stub veth). Ungated for
 hand-use: rows always active, pick a target off the Wi-Fi scan -> pick a duration -> it runs; Stop ends it; beacon
 flood prompts for an ESSID; no scan -> a clear toast and nothing runs. Also checks the rows scroll (no clipping).

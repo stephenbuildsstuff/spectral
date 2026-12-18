@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """cwrx: read Morse off the receiver's sound.
 
 Mayhem has a Morse RX app; the kit can do better than port it, because the receiver here already produces a

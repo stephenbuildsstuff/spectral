@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """tetra.py off the kit: the measured bit mapping, the demodulator, and the whole chain against two
 implementations we did not write.
 

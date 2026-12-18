@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """mdc: MDC-1200 - calling ONE two-way radio by number, and reading the number off the air.
 
 WHAT THIS IS FOR. Motorola's MDC-1200 is the short data burst a commercial two-way radio sends at the front

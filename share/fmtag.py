@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """fmtag: trackers - whether a tag is with its owner, and making a separated one beep.
 
 TWO DIFFERENT THINGS, and it matters which is which.

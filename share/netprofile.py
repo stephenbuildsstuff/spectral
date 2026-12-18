@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """netprofile: one small profile per device from nmap's XML, with flags.   (Spectral, 16 Nov 2026)
 
 Used by netscan.py (the radio app's Network screen). The rules come from the shop's digi-nmap-profile 0.1:

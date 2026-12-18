@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Break the gate on purpose, one way at a time, and check the tests notice every time.
 
 A test that has only ever been seen to pass has told nobody whether it CAN fail. Each line below is one

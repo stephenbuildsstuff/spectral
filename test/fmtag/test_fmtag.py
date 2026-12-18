@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """fmtag off the kit: what the advertisements say, and the whole beep sequence against a stand-in BlueZ.
 
 Every value asserted here traces to one of two published documents or to a measurement on the kit:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """kisstnc: the kit pretending to be a TNC, so a program on another machine can hand it AX.25 frames.
 
 WHAT KISS IS, and what was actually missing. KISS is the thin wrapper every packet program speaks to its

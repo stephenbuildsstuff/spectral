@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 342: scroll bars hidden across Spectral (stephenbuildsstuff: the white bar on Scan all did not fit either theme, then "Maybe
 scroll bars aren't really necessary as this is a game controller focused configuration"). Off the kit, at the kit's page
 size (854x480, scale 1.5), with Scan all fed a long made-up list through a stubbed /api/state. Checks: every scrolling

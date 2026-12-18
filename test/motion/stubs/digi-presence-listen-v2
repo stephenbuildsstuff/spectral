@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """TEST STUB (off the kit): the presence listener v2's output for a made-up room. Like v1's stub (12 steady
 Bluetooth devices hopping between 3 channels a few dB apart, one Find My tag; walk or far in the scene file shakes some
 of them), but each device sends made-up advertising data of a known kind (Find My away/near, iPhone, AirPods,

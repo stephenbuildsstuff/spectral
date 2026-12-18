@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Spectral in a browser on another device ("Web Access", jobs 363, 367): HTTPS with the kit's own certificate on the two
 # adapters chosen in the kit's Settings (by default the wired Ethernet and the phone link; Wi-Fi only if it is picked).
 # It follows the links' addresses. Spectral itself is served only while Web Access is open in Settings; while it is

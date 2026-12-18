@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Index screen (job 397): where every tool lives now that the Mayhem card is gone.
 
 The card's one real value was answering "where is X?". So this test asks the questions a person would actually

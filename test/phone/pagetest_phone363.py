@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 364 (off the kit): the phone's two gates and full access in a real browser, through digi-phone-web (bound to
 127.0.0.2 here) with the cloud test kit's page server behind it. As an iPhone 13: no pass -> the pairing page and no
 data; pair -> the LOGIN page (not Spectral); no password set -> create one from the phone -> Spectral; a second phone,

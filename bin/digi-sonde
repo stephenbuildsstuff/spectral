@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Radiosondes: the weather balloons two launches a day put up from every sounding station, and the ones
 # chasers go looking for. Decoded by the rs1729 decoders, built from source on this kit (job 405).
 #

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # cloud test stand-in for airodump-ng: records argv, makes its capture where -w says, sleeps so 'stop' has something
 # to kill. DIGI_WA_STUB_GROW_MB: the capture then grows by that many MB, one every 0.3 s (a busy network);
 # DIGI_WA_STUB_SAY: a line it prints. No radio touched.

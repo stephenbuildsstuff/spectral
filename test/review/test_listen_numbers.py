@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """A number that is not a number must not stop the receiver or its remote-control port (review, 9 Dec 2026).
 
 JSON carries infinity (1e999 reads back as inf) and int(round(inf)) raises OverflowError, which neither command loop

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: MIT */
 /* Spectral on the phone (job 363): added to the kit's own page by digi-phone-web. The kit's screen never gets this. */
 html.phone { -webkit-text-size-adjust:100%; }
 .phone * { -webkit-tap-highlight-color:transparent; }

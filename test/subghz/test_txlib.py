@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """txlib: the rails, the synthesis, and the round trip from bits to a waveform and back.
 
 No radio is touched: every emission path is exercised with dry_run=True, and `tx_devices()` returns [] in this

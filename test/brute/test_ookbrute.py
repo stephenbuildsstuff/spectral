@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """ookbrute off the kit: the sums, the cap, one-press-one-run, stop, and what actually goes to the radio.
 
 There is no transmit-capable radio here or on the kit, so the radio is a stand-in that keeps every sample it

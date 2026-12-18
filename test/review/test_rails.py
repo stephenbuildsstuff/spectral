@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The transmit rails the review of 9 Dec 2026 found wrong or late. Nothing is transmitted; no radio is opened.
 
   * the band table allowed 3450-3500 MHz (not amateur since April 2022) and gave 219-220 MHz no warning;

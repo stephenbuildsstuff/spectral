@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Other radios (HackRF, LimeSDR through SoapySDR) with GNU Radio on made-up signals (off the kit): the radio
 choice, its rates and gains, tuning past the RTL-SDR's top, a radio that is not plugged in, and the fall back to the
 RTL-SDR at the next start. DIGI_LISTEN_DEVS says which radios count as plugged in.

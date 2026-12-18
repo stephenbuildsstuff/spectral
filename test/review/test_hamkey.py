@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The HAM key against a stand-in radio, built the way the page server builds it (review, 9 Dec 2026).
 
 Four faults, each of which the older tests could not see because they always handed the stream their own sender:

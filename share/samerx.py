@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """samerx: read weather and emergency alerts (SAME) off the receiver's sound.
 
 NOAA Weather Radio and broadcast stations open an alert with a short data burst, the Specific Area Message

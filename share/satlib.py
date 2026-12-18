@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Weather satellites for the radio app's Satellites screen: Meteor-M LRPT (137.9 MHz), the orbit data (Celestrak's
 weather group, fetched about once a day and kept in ~/.cache/digi-radio/weather.tle), and the passes over the kit
 (python3-ephem). Receive only. NOAA-15/18/19 stopped sending pictures in 2025; Meteor-M N2-4 is the one that works

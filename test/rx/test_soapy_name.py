@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The receiver's name for Lime radios, with no GNU Radio and no radio: it asks SoapySDR for Lime Suite NG's
 'driver=limesuiteng' (the only Lime software that knows the LimeSDR Micro), moves a setting saved with the old
 default 'driver=lime' over to it, and tries the older Lime Suite's 'driver=lime' only when no Lime Suite NG radio

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """motion.py: movement near the kit, from the wobble of its own Wi-Fi and Bluetooth signals.   (Spectral, 16 Nov 2026)
 
 Listen only. It reads the signal level of the Wi-Fi link that the kernel already keeps (/proc/net/wireless, no root) and

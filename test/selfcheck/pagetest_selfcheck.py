@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Self-check row in Settings: it runs, it fills in, and it says what it found."""
 import sys
 from playwright.sync_api import sync_playwright

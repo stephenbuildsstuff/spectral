@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Antenna length in Settings: the arithmetic, and the row on screen at the kit's size."""
 import sys
 from playwright.sync_api import sync_playwright

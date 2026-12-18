@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Job 368 (off the kit): the kit's map-tile cache in radio_hub.tile_fetch — fetch with a User-Agent that names the app,
 cache on disk, serve from disk for a week, then ask again with If-Modified-Since (the OpenStreetMap tile policy), serve
 the old tile when the upstream cannot be reached, and return nothing (-> a blank tile) when there is no tile at all."""

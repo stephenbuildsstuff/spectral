@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """digi-presence-listen: receive-only listener for Spectral's presence display and radar.   v3.1 (19 Nov 2026)
 
 Run as root by the display or the radio app (sudo -n). Prints one JSON object per line:

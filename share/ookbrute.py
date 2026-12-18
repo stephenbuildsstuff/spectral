@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """ookbrute: every value of ONE field of a fixed-code remote - the sums first, then a bounded run at a time.
 
 WHAT THIS IS FOR. A gate or barrier that takes a fixed code from a 12-bit DIP-switch remote has 4,096 possible

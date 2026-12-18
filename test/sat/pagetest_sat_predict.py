@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The Satellites screen in pass-prediction mode (no decoder marker -> recording disabled). Off the kit, made-up orbits.
 Run after: DIGI_SAT_TEST_PASS=600,600,30 bash test/rx/setup.sh"""
 import os
