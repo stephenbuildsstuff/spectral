@@ -186,7 +186,7 @@ how to report a problem.
 
 ## Licence
 
-Spectral is MIT licensed - see `LICENSE`.
+Spectral is MIT licensed - see `LICENSE`, and `NOTICE.md` for two qualifications.
 
 One part is not: `share/dv/` is loaded into OP25's own process as a trunking module, so it carries OP25's
 licence (GPL-3.0-or-later) and says so in its own headers. The rest of Spectral only reads the JSON it writes.
