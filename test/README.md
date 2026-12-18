@@ -34,7 +34,10 @@ A test that needs something this computer lacks prints `SKIP` and the reason, an
 
 ## Page tests and the made-up kit
 
-The `pagetest_*.py` and `hubtest_*.py` files drive the real page in Chromium (Playwright) against a page server
+With Playwright and Chromium installed, `python3 test/subghz/pagetest_remotes_idle.py` checks the real Remotes page
+with browser-supplied state. It runs without the kit setup or any radio hardware.
+
+Most page tests (`pagetest_*.py` and `hubtest_*.py`) drive the real page in Chromium (Playwright) against a page server
 installed the way it is on a kit. They need a **disposable** Linux machine or VM, never a real kit or your own
 desktop: the set-up scripts install into `/usr/local`, replace helpers with stand-ins, write a sudoers entry and
 create interfaces. That machine needs a user `kali` with UID 30033 (the scripts use `/run/user/30033`), Python 3

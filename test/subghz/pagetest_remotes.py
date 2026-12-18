@@ -3,7 +3,7 @@
 code and a fixed/rolling badge; the detail pane gives the finding, the encoder, the frame and the flex spec; a second
 different code at the same length is marked CONFIRMED rolling and an identical one CONFIRMED fixed; the band picker
 offers the five ISM bands; the D-pad walks rows -> heard -> details; it fits 854x480 with no page scroll; and the
-screen never offers anything that transmits.
+Transmit row shows when no radio is available.
 
 The radio state is faked in the page (no SDR, no rtl_433), so this tests the screen, not the radio.
 Run after  bash test/rx/setup.sh
@@ -81,8 +81,8 @@ with sync_playwright() as pw:
     # --- with nothing heard it says so rather than looking broken
     check('with nothing heard it tells the operator what to do',
           'not listening' in pg.inner_text('#rm-items').lower(), pg.inner_text('#rm-items')[:60])
-    check('and it states the screen is receive only',
-          'receive only' in pg.inner_text('#rm-2').lower(), pg.inner_text('#rm-2'))
+    check('and the status line says listening is off',
+          pg.inner_text('#rm-2').strip() == 'not listening', pg.inner_text('#rm-2'))
 
     # --- now fake two presses
     pg.evaluate(FAKE)
@@ -194,7 +194,7 @@ with sync_playwright() as pw:
         return r.height && (r.top < m.top - 1 || r.bottom > m.bottom + 1); }).length; }""")
     check('every focusable sits inside the main area', out == 0, out)
 
-    # --- nothing on this screen transmits
+    # --- the Transmit row reports radio availability
     rows = pg.evaluate("() => [...document.querySelectorAll('#rm-rows [data-rm]')].map(r => r.dataset.rm)")
     check('the screen offers the receive actions plus transmit',
           set(rows) == {'band', 'run', 'save', 'saved', 'tx'}, rows)

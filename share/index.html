@@ -6329,7 +6329,7 @@ function renderRemotes() {
   $('#rmv-save').textContent = found.length ? 'the selected one' : '—';
   $('#rm-2').textContent = rmRunning()
     ? ((st.data && st.data.packets) || 0) + ' press(es) heard · ' + found.length + ' different code(s)'
-    : 'receive only · nothing here transmits';
+    : 'not listening';
   txRow();
   rmList();
 }
